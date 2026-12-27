@@ -6,7 +6,7 @@ from pathlib import Path
 import homeassistant
 
 root = Path(homeassistant.__file__).parent
-need, seen, todo = set(), set(), ["ai_task", "camera"]
+need, seen, todo = set(), set(), ["ai_task", "camera", "recorder"]
 while todo:  # også pakkerne til det, som AI Task bygger på
     name = todo.pop()
     file = root / "components" / name / "manifest.json"

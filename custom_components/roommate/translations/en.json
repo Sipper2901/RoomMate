@@ -26,5 +26,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "switch": {
+      "away": {
+        "name": "Vacation lights"
+      }
+    }
+  },
+  "exceptions": {
+    "away_no_lights": {
+      "message": "There are no lights in the home yet. Add them in RoomMate, or pick areas for the rooms."
+    },
+    "away_no_history": {
+      "message": "There is not enough history yet. Vacation lights needs at least one day of lights turned on and off."
+    }
   }
 }

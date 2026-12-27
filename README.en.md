@@ -37,6 +37,8 @@
 
 🚨 **Warnings.** A room flashes red for smoke, water or gas, and the home tells you when a door has been open for a long time.
 
+🔋 **Things that need a look.** Low batteries and devices without a connection are shown on the home, right where they are. Tap the eye in the list to hide a warning.
+
 ⚡ **Power.** See what is using power right now. The more it uses, the brighter it glows.
 
 🧍 **Who is home.** Small figures stand by the door when you are home. Can be turned off.
@@ -44,6 +46,14 @@
 🌙 **Buttons.** Put your scenes and scripts above the home. With *Good night* the lights go out as a wave through the rooms.
 
 ✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. All your devices are in a list, and *Add them all* puts them in the right rooms.
+
+📍 **Walk around with the phone.** Aim at the floor below a light and tap *Place here*. *Blink* shows you which light it is.
+
+🤖 **The robot vacuum's route.** If the robot shares its map, the route is drawn on the floor. Otherwise it drives around in the room it reports.
+
+🏖️ **Vacation lights.** The lights turn on and off as in a normal week when nobody is home. It runs in Home Assistant, even with no screen open.
+
+🖥️ **Wall panel.** The screen goes dark at night, and shows the room where a door opens or a light turns on.
 
 🛋️ **119 pieces of furniture and things.** Sofas, kitchen, bathroom, workshop, garden, cars and bikes, with wood, fabric, leather and metal that look the part. Pick a colour and see it right away. Small things place themselves on top of the table.
 
@@ -56,6 +66,8 @@
 📐 **Use your floor plan.** Import a picture and tap *Find the rooms*. Choose what to bring in from a file, rub things out of the picture, and change sizes, names and furniture afterwards. Download your home again as a floor plan with measurements and furniture.
 
 🤖 **Let an AI read the plan.** Claude, ChatGPT, Gemini or a local AI can find rooms, names, sizes, doors, windows and furniture for you. It uses the AI you already have in Home Assistant.
+
+📸 **A floor plan from photos.** Take photos of the rooms and get a draft of your home with rooms and furniture.
 
 📱 **Fits the screen.** Phone, iPad in both directions, computer and wall panel each get their own layout. Make buttons and text larger or smaller on each screen under **⋯**.
 
@@ -99,6 +111,7 @@ type: custom:roommate-card
 floor: Ground floor   # optional: start on this floor
 height: 500           # optional: height in pixels
 home: Summer house    # optional: always show this home
+wall: true        # optional: use the card as a wall panel
 ```
 
 In a view of the type *Panel* the card fills the screen.
@@ -135,6 +148,22 @@ PDF, Word and files from drawing programs can't be read. Take a screenshot of th
 
 Use a clear picture with one floor. A local AI must be able to see pictures and is often less precise than the big ones. With Claude, ChatGPT and Google, each reading may cost a little on your own account.
 
+## A floor plan from photos
+
+No drawing? Choose **⋯ → Make a floor plan from photos**. Take one or two photos of each room on the floor, 8 at most, and add names and sizes if you can. The AI makes a draft with rooms, doors and furniture for you to adjust. Without sizes, they are an estimate.
+
+## Vacation lights
+
+Turn on **Vacation lights** under **⋯**, or use the switch *RoomMate Vacation lights* in an automation. RoomMate remembers when the lights were on during the past week and repeats it, a few minutes off. Nothing happens until every person in Home Assistant has left, and it stops when the first one is back. With less than a week of history, the days there are get repeated. It needs at least one day.
+
+## Walk around with the phone
+
+Open the pencil on your phone and choose **Thing → Your devices → Walk around with the phone**. Tap the map where you stand, then aim at the red mark. After that, aim at the floor below each thing. The camera needs Home Assistant to be opened on an https address. Without it you can tap the map instead. The camera picture stays on the phone and is not saved.
+
+## The robot vacuum's route
+
+The route is shown for Roborock and for robots whose map is in Home Assistant with `vacuum_position` or `robot_position`. RoomMate uses the dock's place on the plan, so put the robot where it charges. If the route is turned the wrong way, select the robot in the drawing tool and turn its map.
+
 ## Change and delete
 
 Everything on the plan can be changed, also after an import. **Thing → On the plan** lists everything on the floor, to delete one by one or all at once. Tap a room to enter its width and depth, and the rest of the home follows. Under **More** you can enter the outer size of the home. The arrow at the top undoes.
@@ -154,13 +183,14 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 - Only administrators can change the home. Everyone at home can view it and control devices.
 - The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search or use an online AI. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
 - The warnings don't replace a real smoke alarm. They only show while RoomMate is open, so also set up a phone notification in Home Assistant.
-- If you ask an AI to read the floor plan, the picture is sent to the AI you pick. With Ollama it stays at home if it runs there. The picture sits briefly in your media folder and is deleted when the AI has answered.
+- If you ask an AI to read a floor plan or photos of the rooms, the pictures are sent to the AI you pick. With Ollama they stay at home if it runs there. They sit briefly in your media folder and are deleted when the AI has answered.
 - Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
 - Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
 - A RoomMate file holds room names, devices and any floor plan photo. Think about who you share it with.
 - Camera coverage is worked out from the numbers you set. Furniture, height and darkness aren't included, so treat it as an estimate.
 - A RoomMate file doesn't contain the 3D models themselves. If you import it in another Home Assistant, you can get them again under **⋯ → 3D models**.
 - Locks and garage doors open Home Assistant's own dialog, so a stray tap doesn't unlock anything. A smart plug asks before it is turned off.
+- Vacation lights make the home look lived in, but they are not an alarm. Try it before you leave.
 
 ## Limitations
 
@@ -168,7 +198,8 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 - *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting.
 - Walls are cut away so you can see in. There is no roof.
 - Large 3D models can make the home slow on an older phone. Models over 40 MB are refused, and Draco-compressed files can't be read.
-- The robot vacuum moves around the room while cleaning, but not along its real route.
+- If the robot's map can't be read, it just drives around the room. That is not its real route.
+- *Walk around with the phone* usually lands within half a metre. Move the thing afterwards if it must be exact.
 
 ## Development
 

@@ -1,5 +1,5 @@
 // Gør AI'ens svar til en rigtig etage. AI'en rammer sjældent helt præcist, så alt rettes ind her og kan flyttes bagefter
-import { uid, roomKind, connect, nearestWall, placeOnWall, footprint, roomAt, SIZE, SOFT } from "./plan.js";
+import { uid, roomKind, connect, stretch, nearestWall, placeOnWall, footprint, roomAt, SIZE, SOFT } from "./plan.js";
 import { snapEdges } from "./detect.js";
 export const readers = (hass) => Object.keys(hass.states).filter((e) => e.startsWith("ai_task.") && ((hass.states[e].attributes.supported_features || 0) & 3) === 3);
 const num = (v) => { const n = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v; return Number.isFinite(n) ? n : null; }, mid = (l) => l.sort((a, b) => a - b)[l.length >> 1];
@@ -25,4 +25,12 @@ export function fromAI(data, photo, t = (k) => k) {
     if (!SOFT.has(it.kind) && floor.items.some((q) => q.kind === it.kind && Math.hypot(q.x - it.x, q.y - it.y) < 0.25)) continue; floor.items.push(it); if (floor.items.length >= 200) break;
   }
   return { ...floor, w: +w.toFixed(2), scaled: f.length > 0 };
+}
+
+// Uden en tegning ligger rummene på et tænkt ark, der er 20 x 20 meter
+export const PAPER = { x: 0, y: 0, w: 20, ratio: 1 };
+// Mål, man selv har skrevet, gælder over AI'ens skøn. Resten af huset følger med
+export function sized(f, shots) {
+  const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return n >= 0.5 && n <= 40 ? n : null; };
+  for (const s of shots) { const n = s.name.trim().toLowerCase(), r = n && f.rooms.find((q) => q.name.toLowerCase() === n); if (!r) continue; const w = num(s.w), d = num(s.d); if (w) stretch(f, "x", r.x, r.x + r.w, w); if (d) stretch(f, "y", r.y, r.y + r.d, d); }
 }

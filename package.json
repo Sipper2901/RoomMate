@@ -1,6 +1,6 @@
 {
   "name": "roommate",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "description": "Your Home Assistant home in 3D",
   "license": "MIT",

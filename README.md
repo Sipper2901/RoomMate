@@ -37,13 +37,23 @@
 
 🚨 **Advarsler.** Rummet blinker rødt ved røg, vand eller gas, og du får besked på huset, når en dør har stået åben længe.
 
+🔋 **Ting, der skal tjekkes.** Lavt batteri og enheder uden forbindelse vises på huset, hvor de sidder. Tryk på øjet i listen for at skjule en advarsel.
+
 ⚡ **Strøm.** Se, hvad der bruger strøm lige nu. Jo mere, jo kraftigere gløder det.
 
 🧍 **Hvem er hjemme.** Små figurer står ved døren, når I er hjemme. Kan slås fra.
 
+🏖️ **Feriehjem.** Lyset tændes og slukkes som i en normal uge, når ingen er hjemme. Det kører i Home Assistant, også når ingen skærm er åben.
+
+🖥️ **Vægskærm.** Skærmen bliver mørk om natten og viser selv det rum, hvor en dør åbnes, eller lyset tændes.
+
 🌙 **Knapper.** Sæt dine scener og scripts over huset. Med *Godnat* slukker lyset som en bølge gennem rummene.
 
 ✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
+
+📍 **Gå rundt med telefonen.** Sigt på gulvet under en lampe, og tryk *Sæt her*. *Blink* viser, hvilken lampe det er.
+
+🤖 **Robotstøvsugerens rute.** Deler robotten sit kort, tegnes ruten på gulvet. Ellers kører den rundt i det rum, den melder.
 
 🛋️ **119 møbler og ting.** Sofaer, køkken, bad, værksted, have, biler og cykler med træ, stof, læder og metal, der ligner. Vælg farve, og se resultatet med det samme. Små ting stiller sig selv oven på bordet.
 
@@ -56,6 +66,8 @@
 📐 **Brug din plantegning.** Indlæs et billede, og tryk *Find rummene*. Vælg selv, hvad der kommer med fra en fil, visk ting ud af billedet, og ret mål, navne og møbler bagefter. Du kan hente huset igen som plantegning med mål og møbler.
 
 🤖 **Lad en AI læse plantegningen.** Claude, ChatGPT, Gemini eller en lokal AI kan finde rum, navne, mål, døre, vinduer og møbler for dig. Den bruger den AI, du allerede har i Home Assistant.
+
+📸 **Plantegning ud fra fotos.** Tag fotos af rummene, og få et udkast til huset med rum og møbler.
 
 📱 **Passer til skærmen.** Mobil, iPad på begge leder, computer og vægskærm får hver sin opstilling. Knapper og tekst kan gøres større eller mindre på hver skærm under **⋯**.
 
@@ -99,6 +111,7 @@ type: custom:roommate-card
 floor: Stueplan   # valgfri: start på denne etage
 height: 500       # valgfri: højde i pixels
 home: Sommerhus   # valgfri: vis altid dette hus
+wall: true        # valgfri: brug kortet som vægskærm
 ```
 
 I en visning af typen *Panel* fylder kortet hele skærmen.
@@ -135,6 +148,22 @@ PDF, Word og filer fra tegneprogrammer kan ikke læses. Tag et skærmbillede af 
 
 Brug et tydeligt billede med én etage. En lokal AI skal kunne se billeder og rammer tit mindre præcist end de store. Hos Claude, ChatGPT og Google kan hver læsning koste lidt på din egen konto.
 
+## Plantegning ud fra fotos
+
+Har du ingen tegning, så vælg **⋯ → Lav plantegning ud fra fotos**. Tag et eller to fotos af hvert rum på etagen, højst 8 i alt, og skriv gerne navn og mål på dem. AI'en laver et udkast med rum, døre og møbler, som du retter til. Uden mål er størrelserne et skøn.
+
+## Feriehjem
+
+Slå **Feriehjem** til under **⋯**, eller brug kontakten *RoomMate Feriehjem* i en automatisering. RoomMate husker, hvornår lamperne har været tændt den seneste uge, og gentager det med få minutters forskel. Der sker først noget, når alle personer i Home Assistant er taget afsted, og det stopper, når den første kommer hjem. Er der mindre end en uges historik, gentages de dage, der er. Der skal være mindst ét døgn.
+
+## Gå rundt med telefonen
+
+Åbn blyanten på telefonen, og vælg **Ting → Dine enheder → Gå rundt med telefonen**. Tryk først på kortet, hvor du står, og sigt så på det røde mærke. Derefter kan du sigte på gulvet under hver ting. Kameraet kræver, at Home Assistant åbnes på en https-adresse. Uden den kan du trykke på kortet i stedet. Billedet fra kameraet bliver på telefonen og gemmes ikke.
+
+## Robotstøvsugerens rute
+
+Ruten vises for Roborock og for robotter, hvis kort ligger i Home Assistant med oplysningen `vacuum_position` eller `robot_position`. RoomMate bruger ladestationens plads på tegningen, så sæt robotten, hvor den lader op. Ligger ruten skævt, så vælg robotten i tegneværktøjet, og drej kortet.
+
 ## Ret og slet
 
 Alt på tegningen kan rettes, også efter import. Under **Ting → På tegningen** står alle ting på etagen, og de kan slettes én ad gangen eller på én gang. Tryk på et rum for at skrive dets bredde og dybde, så flytter resten af huset med. Under **Mere** kan du skrive husets ydre mål. Pilen øverst fortryder.
@@ -154,12 +183,13 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
 - Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger eller bruger en AI på nettet. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
 - Advarslerne erstatter ikke en rigtig røgalarm. De vises kun, mens RoomMate er åben, så lav også en besked til telefonen i Home Assistant.
-- Beder du en AI om at læse plantegningen, sendes billedet til den AI, du vælger. Med Ollama bliver det i hjemmet, hvis den kører der. Billedet ligger kort i din mediemappe og slettes igen, når AI'en har svaret.
+- Beder du en AI om at læse en plantegning eller fotos af rummene, sendes billederne til den AI, du vælger. Med Ollama bliver de i hjemmet, hvis den kører der. De ligger kort i din mediemappe og slettes igen, når AI'en har svaret.
 - Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
 - Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
 - En RoomMate-fil indeholder rumnavne, enheder og eventuelt fotoet af plantegningen. Tænk over, hvem du deler den med.
 - Kameraernes synsfelt er regnet ud fra de tal, du selv sætter. Møbler, højde og mørke er ikke med, så brug det som et overslag.
 - En RoomMate-fil indeholder ikke selve 3D-modellerne. Indlæser du den i en anden Home Assistant, kan de hentes igen under **⋯ → 3D-modeller**.
+- Feriehjem får huset til at se beboet ud, men er ikke en alarm. Prøv det, før I rejser.
 - Låse og porte åbner Home Assistants eget vindue, så et fejltryk ikke låser op. En stikkontakt spørger, før den slukkes.
 
 ## Begrænsninger
@@ -168,7 +198,8 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 - *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til.
 - Væggene er skåret over, så man kan se ind. Der er intet tag.
 - Store 3D-modeller kan gøre huset tungt på en ældre telefon. Modeller over 40 MB afvises, og Draco-komprimerede filer kan ikke læses.
-- Robotstøvsugeren kører rundt i rummet, når den gør rent, men det er ikke dens rigtige rute.
+- Kan robottens kort ikke læses, kører den bare rundt i rummet. Det er så ikke dens rigtige rute.
+- *Gå rundt med telefonen* rammer typisk inden for en halv meter. Flyt tingen bagefter, hvis den skal stå helt præcist.
 
 ## Udvikling
 

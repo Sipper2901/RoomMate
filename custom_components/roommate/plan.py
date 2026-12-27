@@ -62,7 +62,7 @@ def check_plan(plan: Any) -> dict[str, Any]:
                 _numbers(entry, numbers)
                 _optional(
                     entry,
-                    ("w", "d", "z", "rot", "fov", "range"),
+                    ("w", "d", "z", "rot", "fov", "range", "turn"),
                     ("name", "kind", "type", "area", "entity", "floor", "c", "model"),
                 )
                 if key != "rooms" and any(entry.get(k, 1) <= 0 for k in ("w", "d", "fov", "range")):
@@ -100,6 +100,11 @@ def check_plan(plan: Any) -> dict[str, Any]:
         isinstance(b, str) and re.match(r"^(scene|script)\.[a-z0-9_]+$", b) for b in buttons
     ):
         raise PlanError("buttons must be scenes or scripts")
+    quiet = plan.get("quiet", [])
+    if not isinstance(quiet, list) or len(quiet) > 300:
+        raise PlanError("quiet must be a list")
+    if not all(isinstance(q, str) and re.match(r"^[a-z_]+\.[a-z0-9_]+$", q) for q in quiet):
+        raise PlanError("quiet must be entities")
     site = plan.get("site")
     if site is not None:
         if not isinstance(site, dict) or not isinstance(site.get("poly"), list):

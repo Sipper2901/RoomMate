@@ -1,5 +1,6 @@
 import { bounds, wallLines, wallPieces, nearestWall, placeOnWall, footprint, roomAt, uid, buildFromAreas, emptyPlan, roomKind, onWall, connect, placeDevice, placer, furnish, surface, LAMPS, SOFT, SIZE, stretch, resize, outer } from "./plan.js";
-import { fromAI, readers } from "./ai.js";
+import { fromAI, readers, PAPER, sized } from "./ai.js";
+import { Walk } from "./walk.js";
 import { sight, FOV, RANGE } from "./cams.js";
 import { COLORS as SWATCH, KINDS_DRAWN } from "./furniture.js";
 import { Preview } from "./preview.js";
@@ -48,6 +49,10 @@ export function areaPicker(host, hass, t, done, size) {
   host.appendChild(el);
 }
 
+// Et foto gjort lille, så otte kan sendes på én gang
+async function small(file) {
+  const url = URL.createObjectURL(file); try { const im = new Image(); im.src = url; await im.decode(); const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); let q = 0.8, s; do { s = c.toDataURL("image/jpeg", q); q -= 0.15; } while (s.length > 480000 && q > 0.2); return s; } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
 /* ---------- tegneværktøjet ---------- */
 export class Editor {
   constructor(host, { plan, hass, t, floor, save, close, toast, picture, api, things }) {
@@ -65,7 +70,7 @@ export class Editor {
   lift(p) { for (const f of p.floors) if (f.photo?.src?.startsWith("data:")) f.photo.src = `#${this.pics.push(f.photo.src) - 1}`; return p; }
   pic(src) { return src[0] === "#" ? this.pics[+src.slice(1)] : src; }
   get f() { return this.plan.floors[this.fi]; }
-  remove() { this.gone = true; this.pre?.dispose(); this.ro.disconnect(); this.el.remove(); }
+  remove() { this.gone = true; this.walk?.close(); this.pre?.dispose(); this.ro.disconnect(); this.el.remove(); }
   mark() { this.hist.push(JSON.stringify(this.plan)); if (this.hist.length > 60) this.hist.shift(); }
   undo() { const s = this.hist.pop(); if (!s) return; this.plan = JSON.parse(s); this.fi = Math.min(this.fi, this.plan.floors.length - 1); this.sel = null; if (this.pan) this.panel(this.pan); this.all(); }
   fit() {
@@ -230,7 +235,7 @@ export class Editor {
     } else if (k === "openings") html = `${o.type === "opening" ? "" : this.entField(o, ["binary_sensor", "cover", "lock"], OPENING)}${num("w", o.w, t("width"))}`;
     else {
       const [w, d] = footprint({ ...o, rot: 0 }), M = o.model && this.mine?.find((m) => m.id === o.model), sw = !o.model && SWATCH[o.kind]?.length > 1 ? SWATCH[o.kind] : null, rng = (p, l, v, a, b, s, u) => `<label class="full rng"><span>${l}<b>${v.toLocaleString(t.lang)}${u}</b></span><input type="range" min="${a}" max="${b}" step="${s}" value="${v}" data-p="${p}" data-u="${u}"></label>`;
-      html = `${this.entField(o, DOMAINS[o.kind])}${o.kind === "camera" ? `<div class="full by">${t("cam_hint")}</div>${rng("rot", t("aim"), o.rot || 0, 0, 359, 1, "°")}${rng("fov", t("fov"), o.fov || FOV, 10, 360, 5, "°")}${rng("range", t("range"), o.range || RANGE, 1, 30, 0.5, " m")}<label class="ck full"><input type="checkbox" data-p="planned" ${o.planned ? "checked" : ""}>${t("planned")}</label>` : o.model ? num("w", w, t("size")) : `${num("w", w, t("width"))}${num("d", d, t("depth"))}`}${LIFT.includes(o.kind) || o.model ? `<label>${t("height")}<input type="number" inputmode="decimal" step="0.05" min="0" max="5" data-p="z" placeholder="–" value="${o.z ?? ""}"></label>` : ""}${sw ? `<div class="full"><div class="by">${t("color")}</div><div class="sws">${sw.map((c) => `<button data-c="${c}" aria-label="${t("color")} ${c}" aria-pressed="${(o.c || sw[0]) === c}"><i style="background:${c}"></i></button>`).join("")}</div></div>` : ""}${M ? `<div class="full by">${this.credit(M)}</div>` : ""}<button class="btn full" data-a="look">${icon("cube")}${t("look_btn")}</button>${o.model && o.kind !== "model" ? `<button class="btn full" data-a="plain">${t("look_own")}</button>` : ""}`;
+      html = `${this.entField(o, DOMAINS[o.kind])}${o.kind === "camera" ? `<div class="full by">${t("cam_hint")}</div>${rng("rot", t("aim"), o.rot || 0, 0, 359, 1, "°")}${rng("fov", t("fov"), o.fov || FOV, 10, 360, 5, "°")}${rng("range", t("range"), o.range || RANGE, 1, 30, 0.5, " m")}<label class="ck full"><input type="checkbox" data-p="planned" ${o.planned ? "checked" : ""}>${t("planned")}</label>` : o.model ? num("w", w, t("size")) + (o.kind === "vacuum" || o.kind === "mower" ? rng("turn", t("route_turn"), o.turn || 0, 0, 359, 1, "°") : "") : `${num("w", w, t("width"))}${num("d", d, t("depth"))}${(o.kind === "vacuum" || o.kind === "mower") && o.entity ? rng("turn", t("route_turn"), o.turn || 0, 0, 359, 1, "°") : ""}`}${LIFT.includes(o.kind) || o.model ? `<label>${t("height")}<input type="number" inputmode="decimal" step="0.05" min="0" max="5" data-p="z" placeholder="–" value="${o.z ?? ""}"></label>` : ""}${sw ? `<div class="full"><div class="by">${t("color")}</div><div class="sws">${sw.map((c) => `<button data-c="${c}" aria-label="${t("color")} ${c}" aria-pressed="${(o.c || sw[0]) === c}"><i style="background:${c}"></i></button>`).join("")}</div></div>` : ""}${M ? `<div class="full by">${this.credit(M)}</div>` : ""}<button class="btn full" data-a="look">${icon("cube")}${t("look_btn")}</button>${o.model && o.kind !== "model" ? `<button class="btn full" data-a="plain">${t("look_own")}</button>` : ""}`;
       if (o.model && !this.mine) this.api("models", { do: "list" }).then((q) => { this.mine = q.models; if (this.sel === o.id && !this.pan && !this.gone) this.foot(); }).catch(() => { this.mine = []; });
     }
     this.ft.innerHTML = `<div class="hd">${k === "items" ? `<canvas class="pv" width="128" height="128"></canvas>` : ""}<b style="flex:1;padding-left:8px;font-size:16px;line-height:1.2;min-width:0;overflow-wrap:anywhere;max-height:40px;overflow:hidden">${esc(k === "rooms" ? o.name : k === "items" ? (o.kind === "model" && o.name) || t(o.kind) : t(o.type))}</b>${k === "items" ? `<button class="ib" data-a="rot" aria-label="${t("rotate")}">${icon("rotate")}</button><button class="ib" data-a="copy" aria-label="${t("copy")}">${icon("copy")}</button>` : ""}<button class="ib" data-a="del" aria-label="${t("del")}" style="color:#ff9b7d">${icon("del")}</button>${k === "items" ? `<button class="ib" data-a="ok" aria-label="${t("done")}" style="background:#37302a">${icon("check")}</button>` : `<button class="btn" data-a="ok">${t("done")}</button>`}</div><div class="insp" style="padding-top:0">${html}</div>`;
@@ -316,13 +321,13 @@ export class Editor {
     } catch { this.toast(this.t("bad_type")); } finally { URL.revokeObjectURL(url); }
   }
   // Sender billedet til den valgte AI gennem Home Assistant og sætter svaret ind på etagen
-  async askAI(entity, btn) {
+  async askAI(entity, btn, shots) {
     const t = this.t, f = this.f; if (this.busy) return; if (f.rooms.length && !(await ask(this.el, t("replace_rooms"), t, t("replace_yes")))) return;
-    this.busy = true; btn.disabled = true; btn.textContent = t("ai_wait");
+    this.busy = true; btn.disabled = true; btn.textContent = t(shots ? "shots_wait" : "ai_wait");
     try {
-      await this.rubs; const r = await this.api("ai", { entity, image: this.pic(f.photo.src), kinds: KINDS_DRAWN, language: t.lang }); if (this.gone || !this.plan.floors.includes(f)) return;
-      const q = fromAI(r.plan, f.photo, t); if (!q) throw new Error("answer"); this.mark(); this.fi = Math.max(0, this.plan.floors.indexOf(f)); f.photo.w = q.w; f.rooms = q.rooms; f.openings = q.openings; f.items = q.items; this.pan = null; this.tool = null; this.fit(); this.all(); this.toast(`${q.rooms.length} ${t("ai_done")}`);
-    } catch (e) { console.warn("RoomMate", e); if (this.gone) return; const m = String(e?.message || ""); this.toast(m.startsWith("ai: ") ? `${t("ai_err")}: ${m.slice(4, 140)}` : t("ai_fail")); if (this.pan === "ai") this.panel("ai"); } finally { this.busy = false; }
+      await this.rubs; const num = (v) => parseFloat(String(v).replace(",", ".")), notes = shots?.map((s) => [s.name.trim(), num(s.w) > 0 && num(s.d) > 0 ? `${num(s.w)} m wide and ${num(s.d)} m deep` : ""].filter(Boolean).join(", ")), r = await this.api("ai", { entity, images: shots ? shots.map((s) => s.src) : [this.pic(f.photo.src)], kinds: KINDS_DRAWN, language: t.lang, ...(shots && { notes }) }); if (this.gone || !this.plan.floors.includes(f)) return;
+      const q = fromAI(shots ? { ...r.plan, rooms: r.plan.rooms.map((q) => ({ ...q, width_m: null, depth_m: null, area_m2: null })) } : r.plan, shots ? PAPER : f.photo, t); if (q && shots) sized(q, shots); if (!q) throw new Error("answer"); this.mark(); this.fi = Math.max(0, this.plan.floors.indexOf(f)); if (f.photo && !shots) f.photo.w = q.w; f.rooms = q.rooms; f.openings = q.openings; f.items = q.items; this.pan = null; this.tool = null; this.fit(); this.all(); this.toast(`${q.rooms.length} ${t(shots ? "shots_done" : "ai_done")}`);
+    } catch (e) { console.warn("RoomMate", e); if (this.gone) return; const m = String(e?.message || ""); this.toast(m.startsWith("ai: ") ? `${t("ai_err")}: ${m.slice(4, 140)}` : t("ai_fail")); if (this.pan === "ai" || this.pan === "shots") this.panel(this.pan); } finally { this.busy = false; }
   }
   async detect() {
     const f = this.f, P = f.photo, t = this.t; if (f.rooms.length && !(await ask(this.el, t("replace_rooms"), t, t("replace_yes")))) return;
@@ -370,7 +375,8 @@ export class Editor {
         this.ft.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === this.tab));
         if (this.tab === "dev") {
           const L = list(), S = L.filter((d) => hit(`${nameOf(this.hass, d.entity)} ${d.room.name} ${t(d.kind)}`)), linked = P.floors.some((x) => x.rooms.some((r) => r.area));
-          res.innerHTML = L.length ? `<div style="padding:0 12px 8px"><button class="btn p" style="width:100%" data-all>${t("place_all")} (${S.length})</button></div>${S.map((d) => `<button class="mi" data-e="${esc(d.entity)}">${icon({ lamp: "bulb", window: "winc", door: "doorc" }[d.kind] || dom(d.entity))}<span>${esc(nameOf(this.hass, d.entity))}<small>${esc(d.room.name)} · ${t(d.kind)}</small></span>${icon("plus")}</button>`).join("") || `<p class="nt">${t("no_hits")}</p>`}` : `<p class="nt">${t(linked ? "all_placed" : "need_area")}</p>`;
+          const go = f.rooms.length && (L.length || f.items.some((i) => i.entity)) ? `<div style="padding:0 12px 8px"><button class="btn" style="width:100%" data-walk>${icon("aim")}${t("walk")}</button></div>` : "";
+          res.innerHTML = L.length ? `${go}<div style="padding:0 12px 8px"><button class="btn p" style="width:100%" data-all>${t("place_all")} (${S.length})</button></div>${S.map((d) => `<button class="mi" data-e="${esc(d.entity)}">${icon({ lamp: "bulb", window: "winc", door: "doorc" }[d.kind] || dom(d.entity))}<span>${esc(nameOf(this.hass, d.entity))}<small>${esc(d.room.name)} · ${t(d.kind)}</small></span>${icon("plus")}</button>`).join("") || `<p class="nt">${t("no_hits")}</p>`}` : `${go}<p class="nt">${t(linked ? "all_placed" : "need_area")}</p>`;
         } else if (this.tab === "all") this.listing(res, hit);
         else res.innerHTML = Object.entries(GROUPS).map(([g, ks]) => { const K = ks.filter((k) => hit(t(k))); return K.length ? `<h3 class="gh">${t(g)}</h3><div class="cat2">${K.map((k) => `<button data-k="${k}">${thumb(k, this.things)}<span>${t(k)}</span></button>`).join("")}</div>` : ""; }).join("") || `<p class="nt">${t("no_hits")}</p>`;
       };
@@ -380,6 +386,7 @@ export class Editor {
         const T = e.target.closest("[data-tab]")?.dataset.tab, k = e.target.closest("[data-k]")?.dataset.k, en = e.target.closest("[data-e]")?.dataset.e;
         if (e.target.closest("[data-a]")) { back(); return end(); } if (T) { this.tab = T; return show(); } if (this.tab === "find") return;
         if (this.tab === "all") return this.pickListed(e, show);
+        if (e.target.closest("[data-walk]")) { this.walk = new Walk(this); return; }
         if (e.target.closest("[data-all]")) { this.mark(); const q = inp.value.trim().toLowerCase(), n = list().filter((d) => !q || `${nameOf(this.hass, d.entity)} ${d.room.name} ${t(d.kind)}`.toLowerCase().includes(q)).filter((d) => add(d)).length; this.head(); this.draw(); show(); return this.toast(`${n} ${t("added")}`); }
         if (en) { this.mark(); const d = list().find((x) => x.entity === en), o = add(d); if (!o) return this.toast(t("no_space")); if (this.fi !== d.fi) { this.fi = d.fi; this.fit(); } this.pan = null; this.sel = o.id; return this.all(); }
         if (!k) return;
@@ -389,8 +396,8 @@ export class Editor {
       };
     } else if (kind === "photo") {
       this.tool = this.tool === "erase" && f.photo ? "erase" : "photo"; this.brush ||= 0.3; this.draw(); const rub = this.tool === "erase";
-      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${rub ? t("erase_txt") : `${t("photo_txt")}<br>${t("photo_types")}.`}</div>${rub ? `<label class="full rng"><span>${t("erase_w")}</span><input type="range" min="0.05" max="1.5" step="0.05" value="${this.brush}" data-brush></label>` : ""}<button class="btn ${f.photo ? "" : "p"} full" data-a="pick">${t("photo_pick")}</button>${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn p" data-a="find" style="align-self:end">${t("find")}</button><button class="btn full" data-a="ai">${icon("ai")}${t("ai_read")}</button><button class="btn" data-a="rub" aria-pressed="${rub}">${icon("erase")}${t("erase")}</button><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*,.heic,.heif" hidden></div>`;
-      this.ft.onclick = async (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") { await this.rubs; this.detect(); } if (a === "ai") this.panel("ai"); if (a === "rub") { this.tool = rub ? "photo" : "erase"; this.panel("photo"); } };
+      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${rub ? t("erase_txt") : `${t("photo_txt")}<br>${t("photo_types")}.`}</div>${rub ? `<label class="full rng"><span>${t("erase_w")}</span><input type="range" min="0.05" max="1.5" step="0.05" value="${this.brush}" data-brush></label>` : ""}<button class="btn ${f.photo ? "" : "p"} full" data-a="pick">${t("photo_pick")}</button>${f.photo ? "" : `<button class="btn full" data-a="shots">${icon("camera2")}${t("shots")}</button>`}${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn p" data-a="find" style="align-self:end">${t("find")}</button><button class="btn full" data-a="ai">${icon("ai")}${t("ai_read")}</button><button class="btn" data-a="rub" aria-pressed="${rub}">${icon("erase")}${t("erase")}</button><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*,.heic,.heif" hidden></div>`;
+      this.ft.onclick = async (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") { await this.rubs; this.detect(); } if (a === "ai") this.panel("ai"); if (a === "shots") this.panel("shots"); if (a === "rub") { this.tool = rub ? "photo" : "erase"; this.panel("photo"); } };
       this.ft.onchange = async (e) => {
         if ("brush" in e.target.dataset) { this.brush = +e.target.value; return; } if (e.target.type === "number") { const v = parseFloat(e.target.value); if (v > 0) { this.mark(); f.photo.w = v; this.draw(); } return; }
         if (e.target.files[0]) this.setPhoto(e.target.files[0]);
@@ -399,6 +406,16 @@ export class Editor {
       const L = readers(this.hass); let last = ""; try { last = localStorage.getItem("roommate-ai") || ""; } catch { /* ingen lagerplads */ }
       this.ft.innerHTML = `${hd(t("ai_read"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t(L.length ? "ai_txt" : "ai_none")}</div>${L.length ? `<label class="full">${t("ai_which")}<select>${L.map((e) => `<option value="${esc(e)}" ${e === last ? "selected" : ""}>${esc(nameOf(this.hass, e))}</option>`).join("")}</select></label><button class="btn p full" data-a="go">${t("ai_go")}</button>` : ""}</div>`;
       this.ft.onclick = (e) => { const b = e.target.closest("[data-a]"), a = b?.dataset.a; if (a === "ok") return this.panel("photo"); if (a !== "go") return; const pick = this.ft.querySelector("select").value; try { localStorage.setItem("roommate-ai", pick); } catch { /* ingen lagerplads */ } this.askAI(pick, b); };
+    } else if (kind === "shots") {
+      const L = readers(this.hass), S = (this.shots ||= []); let last = ""; try { last = localStorage.getItem("roommate-ai") || ""; } catch { /* ingen lagerplads */ }
+      this.ft.innerHTML = `${hd(t("shots"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t(L.length ? "shots_txt" : "ai_none")}</div>${L.length ? `${S.map((s, i) => `<div class="full shot"><img src="${s.src}" alt=""><div><input data-i="${i}" data-n="name" maxlength="40" placeholder="${t("shots_which")}" aria-label="${t("shots_which")}" value="${esc(s.name)}"><input data-i="${i}" data-n="w" inputmode="decimal" placeholder="${t("w_m")}" aria-label="${t("w_m")}" value="${esc(s.w)}"><input data-i="${i}" data-n="d" inputmode="decimal" placeholder="${t("d_m")}" aria-label="${t("d_m")}" value="${esc(s.d)}"></div><button class="ib" data-rm="${i}" aria-label="${t("del")}">${icon("del")}</button></div>`).join("")}<button class="btn ${S.length ? "" : "p"} full" data-a="add">${icon("camera2")}${t(S.length ? "shots_more" : "shots_pick")}</button>${S.length ? `<label class="full">${t("ai_which")}<select data-ai>${L.map((e) => `<option value="${esc(e)}" ${e === last ? "selected" : ""}>${esc(nameOf(this.hass, e))}</option>`).join("")}</select></label><button class="btn p full" data-a="go">${t("shots_go")}</button>` : ""}<div class="full by">${t("shots_priv")}</div><input type="file" accept="image/*" multiple hidden>` : ""}</div>`;
+      const inp = this.ft.querySelector("[type=file]");
+      this.ft.oninput = (e) => { const { i, n } = e.target.dataset; if (n) S[+i][n] = e.target.value; };
+      if (inp) inp.onchange = async () => { const F = [...inp.files]; if (F.length > 8 - S.length) this.toast(t("shots_max")); for (const x of F.slice(0, 8 - S.length)) { const src = await small(x); if (src) S.push({ src, name: "", w: "", d: "" }); else this.toast(t("shots_bad")); } if (this.pan === "shots") this.panel("shots"); };
+      this.ft.onclick = (e) => {
+        const r = e.target.closest("[data-rm]")?.dataset.rm; if (r) { S.splice(+r, 1); return this.panel("shots"); } const b = e.target.closest("[data-a]"), a = b?.dataset.a; if (a === "ok") return end(); if (a === "add") inp.click(); if (a !== "go") return;
+        const pick = this.ft.querySelector("[data-ai]").value; try { localStorage.setItem("roommate-ai", pick); } catch { /* ingen lagerplads */ } this.askAI(pick, b, S);
+      };
     } else if (kind === "floor") {
       this.ft.innerHTML = `${hd(t("floor"))}<div class="insp" style="padding-top:0"><label>${t("name")}<input value="${esc(f.name)}"></label>${P.floors.length > 1 ? `<button class="btn r" data-a="del" style="align-self:end">${t("del_floor")}</button>` : ""}</div>`;
       this.ft.onchange = (e) => { if (e.target.value.trim()) { this.mark(); f.name = e.target.value.trim(); this.head(); } };

@@ -26,5 +26,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "switch": {
+      "away": {
+        "name": "Feriehjem"
+      }
+    }
+  },
+  "exceptions": {
+    "away_no_lights": {
+      "message": "Der er ingen lamper i huset endnu. Sæt dem ind i RoomMate, eller vælg områder til rummene."
+    },
+    "away_no_history": {
+      "message": "Der er ikke nok historik endnu. Feriehjem skal bruge mindst et døgn med lys, der er tændt og slukket."
+    }
   }
 }

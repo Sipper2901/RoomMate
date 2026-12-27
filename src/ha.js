@@ -121,3 +121,28 @@ export function power(hass, plan) {
   return out;
 }
 export const watts = (hass, w) => { const l = hass.locale?.language || hass.language || "en"; return Math.abs(w) >= 1000 ? `${(w / 1000).toLocaleString(l, { maximumFractionDigits: 1 })} kW` : `${Math.round(w).toLocaleString(l)} W`; };
+// Ting, der skal ses til: lavt batteri og enheder, Home Assistant har mistet forbindelsen til
+export const LOW = 20;
+export function health(hass, plan) {
+  const E = hass.entities || {}, D = hass.devices || {}, quiet = new Set(plan.quiet || []), by = new Map(), at = new Map(), rooms = new Map();
+  for (const f of plan.floors) { for (const r of f.rooms) if (r.area && !rooms.has(r.area)) rooms.set(r.area, [f, r]); for (const o of [...f.items, ...f.openings]) if (o.entity) { const k = E[o.entity]?.device_id || o.entity; if (!at.has(k)) at.set(k, { f, o }); } }
+  for (const [e, reg] of Object.entries(E)) { const s = hass.states[e], k = reg.device_id || e; if (!s || reg.hidden) continue; if (!at.has(k) && !(reg.device_id && rooms.has(reg.area_id || D[k]?.area_id))) continue; if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+  const out = [];
+  for (const [k, L] of by) {
+    if (D[k]?.entry_type === "service" || L.some((e) => quiet.has(e))) continue;
+    const p = at.get(k), [f, r] = p ? [p.f, p.f.rooms.find((q) => inRoom(q, p.o))] : rooms.get(E[L[0]].area_id || D[k]?.area_id) || [...L].map((e) => rooms.get(E[e].area_id)).find(Boolean) || [], main = p?.o.entity && hass.states[p.o.entity] ? p.o.entity : L.find((e) => !E[e].entity_category) || L[0]; if (!f) continue;
+    const spot = { f, room: r, x: p ? p.o.x : r.x + r.w * 0.5, y: p ? p.o.y : r.y + r.d * 0.25, name: D[k]?.name_by_user || D[k]?.name || nameOf(hass, main) };
+    if (L.every((e) => hass.states[e].state === "unavailable")) { out.push({ kind: "offline", entity: main, ...spot }); continue; }
+    const bat = L.filter((e) => hass.states[e].attributes.device_class === "battery"), v = bat.filter((e) => dom(e) === "sensor").map((e) => [parseFloat(hass.states[e].state), e]).filter(([n]) => Number.isFinite(n)).sort((a, b) => a[0] - b[0])[0], flag = bat.find((e) => dom(e) === "binary_sensor" && hass.states[e].state === "on");
+    if ((v && v[0] <= LOW) || (flag && !v)) out.push({ kind: "battery", v: v ? Math.round(v[0]) : null, entity: v ? v[1] : flag, ...spot });
+  }
+  return out.sort((a, b) => (a.kind === "offline") - (b.kind === "offline") || (a.v ?? 0) - (b.v ?? 0) || a.name.localeCompare(b.name));
+}
+// Det rum, hvor der lige er sket noget: bevægelse, en dør eller en lampe
+export function stirred(a, b, plan) {
+  const idx = areaIndex(b); let light = null;
+  for (const f of plan.floors) for (const r of f.rooms) {
+    const L = new Set([...(idx[r.area] || []), ...f.items.filter((i) => i.entity && inRoom(r, i)).map((i) => i.entity), ...f.openings.filter((o) => o.entity && inRoom({ x: r.x - 0.1, y: r.y - 0.1, w: r.w + 0.2, d: r.d + 0.2 }, o)).map((o) => o.entity)]);
+    for (const e of L) { const p = a.states[e], q = b.states[e]; if (!p || !q || p.state === q.state || OFFLINE.includes(p.state) || OFFLINE.includes(q.state)) continue; const d = dom(e), dc = q.attributes.device_class; if (d === "binary_sensor" && q.state === "on" && ["motion", "occupancy", "presence", ...OPENING].includes(dc)) return { room: r, entity: e }; if (["light", "lock", "cover"].includes(d)) light ||= { room: r, entity: e }; }
+  } return light;
+}

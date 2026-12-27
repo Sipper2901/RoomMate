@@ -27,7 +27,8 @@ class FakeAI(AITaskEntity):
     seen = None
 
     async def _async_generate_data(self, task, chat_log):
-        path = Path(task.attachments[0].path)
+        path = Path(task.attachments[-1].path)
+        self.count = len(task.attachments)
         self.seen = (
             task.instructions,
             path,
@@ -47,7 +48,7 @@ async def test_ai_reads_and_cleans_up(hass, hass_ws_client, tmp_path):
     entity = FakeAI()
     await hass.data[DATA_COMPONENT].async_add_entities([entity])
     ws, _ = await _open(hass, hass_ws_client)
-    ask = {"entity": "ai_task.test", "image": IMAGE, "kinds": ["sofa", "x} y"], "language": "da"}
+    ask = {"entity": "ai_task.test", "images": [IMAGE], "kinds": ["sofa", "x} y"], "language": "da"}
     msg, _ = await _call(ws, 5, "ai", **ask)
     assert msg["success"], msg
     assert msg["result"]["plan"]["rooms"] == [{"name": "Stue"}]
@@ -60,14 +61,24 @@ async def test_ai_reads_and_cleans_up(hass, hass_ws_client, tmp_path):
     msg, _ = await _call(ws, 6, "ai", **ask)
     assert msg["error"]["message"] == "ai: nøglen er udløbet"
     assert not entity.seen[1].exists()
-    msg, _ = await _call(ws, 7, "ai", **{**ask, "entity": "light.test"})
+    entity.error = None
+    msg, _ = await _call(
+        ws, 8, "ai", **{**ask, "images": [IMAGE] * 3, "notes": ["Stue 4 x 5", "", "{x}"]}
+    )
+    assert msg["success"], msg
+    prompt, path, _ = entity.seen
+    assert entity.count == 3 and "3 photos" in prompt and "Photo 1: Stue 4 x 5\n" in prompt
+    assert "Photo 2" not in prompt and not list(path.parent.glob("roommate-*"))
+    msg, _ = await _call(ws, 9, "ai", **{**ask, "images": [IMAGE] * 9})
+    assert not msg["success"]
+    msg, _ = await _call(ws, 10, "ai", **{**ask, "entity": "light.test"})
     assert not msg["success"]
 
 
 async def test_ai_missing(hass, hass_ws_client):
     await _setup(hass)
     ws, _ = await _open(hass, hass_ws_client)
-    msg, _ = await _call(ws, 5, "ai", entity="ai_task.test", image=IMAGE, kinds=[])
+    msg, _ = await _call(ws, 5, "ai", entity="ai_task.test", images=[IMAGE], kinds=[])
     assert msg["error"]["message"] == "missing"
 
 

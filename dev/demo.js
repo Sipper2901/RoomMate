@@ -54,11 +54,12 @@ function base(lang = "da") {
   for (const [id, [name, floor_id, ents]] of Object.entries(A)) { areas[id] = { area_id: id, name, floor_id }; for (const [e, [state, attributes]] of Object.entries(ents)) { states[e] = { entity_id: e, state, attributes }; entities[e] = { entity_id: e, area_id: id }; } }
   states["sensor.koekken_menumate_dagens_ret"] = { state: "Kylling i karry", attributes: { friendly_name: "MenuMate Dagens ret" } };
   const link = { "switch.printer": "sensor.printer_w", "switch.opvask": "sensor.opvask_w", "media_player.tv": "sensor.tv_w" }; for (const [a, b] of Object.entries(link)) entities[a].device_id = entities[b].device_id = "d_" + a;
+  states["sensor.terrasse_bat"] = { entity_id: "sensor.terrasse_bat", state: "9", attributes: { device_class: "battery", unit_of_measurement: "%", friendly_name: "Terrassedør" } }; entities["binary_sensor.terrasse"].device_id = "d_doer"; entities["sensor.terrasse_bat"] = { entity_id: "sensor.terrasse_bat", device_id: "d_doer", entity_category: "diagnostic" };
   states["person.ida"] = { state: "home", attributes: { friendly_name: "Ida" } }; states["person.karl"] = { state: "home", attributes: { friendly_name: "Karl" } };
   states["script.godnat"] = { state: "off", attributes: { friendly_name: "Godnat" } }; states["scene.film"] = { state: "unknown", attributes: { friendly_name: "Filmaften" } }; states["script.ud"] = { state: "off", attributes: { friendly_name: "Vi går" } };
   for (const s of Object.values(states)) s.last_changed ||= new Date(Date.now() - 3 * 36e5).toISOString();
   states["sun.sun"] = { state: "below_horizon", attributes: { elevation: -20, azimuth: 300 } }; states["weather.hjem"] = { state: "snowy", attributes: { temperature: -1, temperature_unit: "°C", friendly_name: "Vejret" } };
-  return { demo: true, states, entities, areas, floors, devices: {}, language: lang, locale: { language: lang }, user: { is_admin: true }, config: { latitude: 55.7, longitude: 11, country: "DK", unit_system: {}, components: ["history"] }, callWS: demoHistory(states) };
+  return { demo: true, states, entities, areas, floors, devices: { d_doer: { name: "Terrassedør", area_id: "stue" } }, language: lang, locale: { language: lang }, user: { is_admin: true }, config: { latitude: 55.7, longitude: 11, country: "DK", unit_system: {}, components: ["history"] }, callWS: demoHistory(states) };
 }
 const cp = (o) => JSON.parse(JSON.stringify(o));
 export function demoHomes(view, plan, lang) {

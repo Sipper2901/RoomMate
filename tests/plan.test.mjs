@@ -132,3 +132,31 @@ test("AI'ens svar bliver til en etage i rigtige mål", async () => {
   assert.equal(fromAI({ rooms: [], doors: [], windows: [], openings: [], furniture: [] }, photo), null);
   assert.deepEqual(readers({ states: { "ai_task.a": { attributes: { supported_features: 3 } }, "ai_task.b": { attributes: { supported_features: 1 } }, "light.a": { attributes: { supported_features: 3 } } } }), ["ai_task.a"]);
 });
+test("lavt batteri og tabte forbindelser vises, hvor tingen sidder", async () => {
+  const H = await import("../src/ha.js"), r = { ...room("k", 0, 0, 4, 4), area: "k" }, plan = { floors: [{ id: "f", rooms: [r], openings: [], items: [{ id: "i", kind: "lamp", x: 1, y: 3, entity: "light.a" }] }] };
+  const B = (v) => S(v, { device_class: "battery" }), dev = (d, o) => ({ device_id: d, ...o });
+  const hass = { language: "da", areas: {}, devices: { a: { name: "Lampe", area_id: "k" }, b: { name: "Dørføler", area_id: "k" }, c: { name: "Fjernet", area_id: "x" }, d: { name: "Knap", area_id: "k" }, s: { name: "Tjeneste", area_id: "k", entry_type: "service" }, g: { name: "God", area_id: "k" } },
+    entities: { "light.a": dev("a"), "sensor.a": dev("a"), "sensor.b": dev("b", { entity_category: "diagnostic" }), "binary_sensor.b": dev("b"), "sensor.c": dev("c"), "binary_sensor.d": dev("d"), "sensor.s": dev("s"), "sensor.g": dev("g"), "light.g": dev("g") },
+    states: { "light.a": S("unavailable"), "sensor.a": S("unavailable"), "sensor.b": B("7"), "binary_sensor.b": S("off"), "sensor.c": B("1"), "binary_sensor.d": B("on"), "sensor.s": S("unavailable"), "sensor.g": B("80"), "light.g": S("unavailable") } };
+  const L = H.health(hass, plan); assert.deepEqual(L.map((q) => [q.name, q.kind, q.v ?? null]), [["Knap", "battery", null], ["Dørføler", "battery", 7], ["Lampe", "offline", null]]); assert.equal(L[2].x, 1); assert.equal(L[2].room, r);
+  assert.equal(H.health(hass, { ...plan, quiet: ["binary_sensor.d", "light.a"] }).length, 1);
+  const b = { ...hass, states: { ...hass.states, "light.a": S("on") } }; assert.equal(H.stirred(hass, b, plan), null); const c = { ...b, states: { ...b.states, "light.a": S("off") } }; assert.equal(H.stirred(b, c, plan).entity, "light.a");
+});
+test("telefonens retning bliver til et sted på gulvet", async () => {
+  const { pointing, steady, calibrate, aimed, marks } = await import("../src/aim.js"), r = { x: 0, y: 0, w: 5, d: 4 }, me = { x: 2.5, y: 2 };
+  const up = pointing({ alpha: 0, beta: 90, gamma: 0 }); assert.ok(Math.abs(up.turn) < 1e-6 && Math.abs(up.down) < 1e-6); const down = pointing({ alpha: 0, beta: 0, gamma: 0 }); assert.ok(Math.abs(down.down - 90) < 1e-6); assert.ok(Math.abs(pointing({ alpha: 270, beta: 60, gamma: 0 }).turn - 90) < 1e-6);
+  assert.ok(Math.abs(steady([{ turn: 179, down: 10 }, { turn: -179, down: 20 }]).turn) > 179);
+  // telefonen er 1,5 m oppe, og kompasset er 40 grader forkert
+  const look = (p) => { const dx = p.x - me.x, dy = p.y - me.y; return { turn: (Math.atan2(dx, -dy) * 180) / Math.PI - 40, down: (Math.atan2(1.5, Math.hypot(dx, dy)) * 180) / Math.PI }; };
+  const cal = calibrate(me, { x: 5, y: 4 }, look({ x: 5, y: 4 })); assert.ok(Math.abs(cal.turn - 40) < 0.01 && Math.abs(cal.tall - 1.5) < 0.01);
+  for (const p of [{ x: 1, y: 1 }, { x: 4, y: 0.5 }, { x: 2.5, y: 3.5 }]) { const q = aimed(me, cal, look(p), r); assert.ok(Math.hypot(q.x - p.x, q.y - p.y) < 0.02, JSON.stringify([p, q])); }
+  const far = aimed(me, cal, { ...look({ x: 9, y: 2 }), down: -5 }, r); assert.ok(far.x <= 5 && far.x > 4.8);
+  assert.deepEqual(marks({ openings: [{ id: "d", type: "door", dir: "h", x: 2, y: 0 }, { id: "e", type: "door", dir: "h", x: 2, y: 9 }] }, r).map((m) => m.type), ["door", "corner", "corner", "corner", "corner"]);
+});
+test("robottens rute drejes og lægges ind i huset", async () => {
+  const B = await import("../src/robot.js"), f = floor([room("Stue", 0, 0, 5, 4), room("Køkken", 5, 0, 3, 4)]), it = { x: 0.3, y: 2 }, dock = [25500, 25500], real = [[2, 1], [4, 3], [7, 2], [6, 3.5]];
+  for (const deg of [0, 90, 180, 270]) { const a = (-deg * Math.PI) / 180, raw = real.map(([x, y]) => { const u = x - it.x, v = y - it.y; return [dock[0] + (u * Math.cos(a) - v * Math.sin(a)) * 1000, dock[1] - (u * Math.sin(a) + v * Math.cos(a)) * 1000]; }), put = B.place(f, it, dock, raw); raw.map(put).forEach(([x, y], i) => assert.ok(Math.hypot(x - real[i][0], y - real[i][1]) < 0.01, `${deg}: ${x},${y}`)); }
+  assert.deepEqual(B.fromAttributes({ vacuum_position: { x: 1, y: 2, a: 9 }, charger: [0, 0], path: { path: [[{ x: 0, y: 0 }, { x: 1, y: 2 }]] } }), { at: [1, 2], dock: [0, 0], path: [[0, 0], [1, 2]] }); assert.equal(B.fromAttributes({ friendly_name: "x" }), null);
+  const h = { entities: { "vacuum.r": { device_id: "d", platform: "roborock" }, "sensor.r_nuvaerende_rum": { device_id: "d" } }, states: { "vacuum.r": S("cleaning"), "sensor.r_nuvaerende_rum": S("Køkken") }, services: { roborock: { get_vacuum_current_position: {} } }, callWS: async () => ({ response: { "vacuum.r": { x: 5, y: 6 } } }) };
+  assert.equal(B.roomSaid(h, "vacuum.r", f).id, "Køkken"); assert.equal(B.asks(h, "vacuum.r"), "roborock"); assert.deepEqual(await B.askPosition(h, "vacuum.r"), [5, 6]); assert.equal(B.mapOf(h, "vacuum.r"), null);
+});

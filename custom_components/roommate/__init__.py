@@ -20,6 +20,7 @@ from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from . import address, ai, building
+from .away import Away
 from .const import (
     ADDRESS_TOKEN,
     ADDRESS_URL,
@@ -38,7 +39,9 @@ from .library import ModelError
 from .models import Models, ModelView, UploadView
 from .plan import PlanError
 
+BUSY = 11
 SIGNAL = f"{DOMAIN}_homes"
+PLATFORMS = ["switch"]
 FRONTEND = Path(__file__).parent / "frontend"
 
 
@@ -63,12 +66,14 @@ class RoomMate:
         self.models = Models(hass, entry, self.agent)
         self._store = HomeStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._panels: dict[str, str] = {}
+        self.away = Away(hass, lambda: self.homes.homes)
         self.site_lock = asyncio.Lock()
         self.site_cache: dict[str, list[dict[str, Any]]] = {}
 
     async def load(self) -> None:
         self.homes = Homes(await self._store.async_load())
         await self.models.load()
+        await self.away.load()
         await self.update_panels()
 
     async def changed(self) -> None:
@@ -129,11 +134,19 @@ class RoomMate:
         question = building.query(lat, lon)
         async with self.site_lock:
             if question not in self.site_cache:
-                data = await self.fetch("POST", OVERPASS_URL, data={"data": question})
+                data = await self._ask_map(question)
                 if len(self.site_cache) >= 50:
                     self.site_cache.pop(next(iter(self.site_cache)))
                 self.site_cache[question] = building.buildings(data, lat, lon)
         return self.site_cache[question]
+
+    async def _ask_map(self, question: str) -> Any:
+        """Kortserveren kan have travlt. Den beder selv om, at man prøver igen efter 10 sekunder."""
+        try:
+            return await self.fetch("POST", OVERPASS_URL, data={"data": question})
+        except ValueError:
+            await asyncio.sleep(BUSY)
+            return await self.fetch("POST", OVERPASS_URL, data={"data": question})
 
     async def bbr(self, number_id: str) -> dict[str, Any] | None:
         now = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -184,13 +197,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
     hass.data[DOMAIN]["current"] = room_mate
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
 
+    entry.async_on_unload(room_mate.away.stop)
     entry.async_on_unload(room_mate.remove_panels)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
     """Fjern panelerne igen. Husene bliver liggende, så de er der ved en ny installation."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     hass.data[DOMAIN].pop("current", None)
     return True
 
@@ -344,7 +361,8 @@ async def ws_models(
     {
         vol.Required("type"): "roommate/homes/ai",
         vol.Required("entity"): vol.Match(r"^ai_task\.[a-z0-9_]+$"),
-        vol.Required("image"): str,
+        vol.Required("images"): vol.All([str], vol.Length(min=1, max=8)),
+        vol.Optional("notes"): vol.All([str], vol.Length(max=8)),
         vol.Required("kinds"): vol.All([str], vol.Length(max=200)),
         vol.Optional("language", default="en"): str,
     }
@@ -356,7 +374,9 @@ async def ws_ai(
 ) -> None:
     """Lad den AI, brugeren har valgt, læse billedet af plantegningen."""
     try:
-        plan = await ai.read(hass, msg["entity"], msg["image"], msg["kinds"], msg["language"])
+        plan = await ai.read(
+            hass, msg["entity"], msg["images"], msg["kinds"], msg["language"], msg.get("notes")
+        )
     except ai.AIError as err:
         connection.send_error(msg["id"], "ai", str(err))
         return

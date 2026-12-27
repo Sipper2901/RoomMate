@@ -107,7 +107,7 @@ export const heatColor = (t) => { // kold til varm omkring almindelig stuetemper
 export class HouseScene {
   constructor(host, cb) {
     this.host = host; this.cb = cb;
-    this.gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+    this.gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: "low-power" });
     this.gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -315,7 +315,7 @@ export class HouseScene {
     this.ready = true; this.s = s;
     for (const f of this.floors) this.lightFloor(f);
     for (const f of this.floors) {
-      for (const v of f.vacs) v.on = s.cleaning(v.it);
+      for (const v of f.vacs) { v.on = s.cleaning(v.it); const q = s.robot?.(v.it) || null; v.at = q?.at || null; v.room = q?.room || null; this.trail(f, v, q?.path || []); }
       for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
       for (const m of f.rooms.values()) { m.userData.alarm = s.alarm(m.userData.room); if (!m.userData.alarm) m.material.emissive.set("#000"); const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat || s.power ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : s.cover ? mix(m.userData.base, "#6b665f", 0.85) : new THREE.Color(m.userData.base)); }
     }
@@ -334,6 +334,11 @@ export class HouseScene {
         const far = Math.max(...p.map(([x, z]) => Math.hypot(x - c.it.x, z - c.it.y))), mid = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c.it.x, y + 0.012, c.it.y), new THREE.Vector3(c.it.x + Math.sin(a) * far * 0.8, y + 0.012, c.it.y + Math.cos(a) * far * 0.8)]), new THREE.LineDashedMaterial({ color: col, dashSize: 0.14, gapSize: 0.1, transparent: true, opacity: 0.7 })); if ((c.it.fov || 110) < 300) { mid.computeLineDistances(); f.cv.add(mid); }
       });
     }
+  }
+  trail(f, v, L) { // det stykke gulv, robotten har kørt over
+    const sig = L.length ? `${L.length}:${L.at(-1)}` : ""; if (sig === (v.sig || "")) return; v.sig = sig; if (v.line) { f.g.remove(v.line); v.line.geometry.dispose(); v.line.material.dispose(); v.line = null; } if (L.length < 2) return;
+    const P = [], I = [], w = 0.13; L.slice(1).forEach(([x, y], i) => { const [a, b] = L[i], d = Math.hypot(x - a, y - b); if (d < 0.01 || d > 4) return; const nx = (-(y - b) / d) * w, ny = ((x - a) / d) * w, n = P.length / 3; P.push(a + nx, 0.03, b + ny, a - nx, 0.03, b - ny, x + nx, 0.03, y + ny, x - nx, 0.03, y - ny); I.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }); if (!P.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); v.line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#58c7e8", transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp })); v.line.renderOrder = 2; f.g.add(v.line);
   }
   glow(list) { // det, der bruger strøm, gløder. Jo mere, jo større og rødere
     for (const f of this.floors) {
@@ -503,13 +508,14 @@ export class HouseScene {
       for (const o of f.ppl?.children || []) if (o.scale.x < 0.99) { o.scale.setScalar(Math.min(1, o.scale.x + dt * 2.5)); this.gl.shadowMap.needsUpdate = true; this.touch(); }
       for (const d of f.doors) if (d.p && Math.abs(d.a - d.to) > 0.004) { d.a += (d.to - d.a) * Math.min(1, dt * 5); d.p.rotation.y = d.base + d.a; this.gl.shadowMap.needsUpdate = true; this.touch(); }
       if (f.bulbs && f.g.visible) this.twinkle(f, this.clock);
-      for (const v of f.vacs) if (v.on) this.drive(f, v, dt); else { const q = v.v.position, dx = v.it.x - q.x, dz = v.it.y - q.z, L = Math.hypot(dx, dz); if (L > 0.01) { const m = Math.min(1, (dt * 0.9) / L); q.x += dx * m; q.z += dz * m; this.gl.shadowMap.needsUpdate = true; this.touch(); } }
+      for (const v of f.vacs) if (v.on && !v.at) this.drive(f, v, dt); else { const q = v.v.position, goal = v.on && v.at ? v.at : [v.it.x, v.it.y], dx = goal[0] - q.x, dz = goal[1] - q.z, L = Math.hypot(dx, dz); if (L > 0.01) { const m = Math.min(1, (dt * 0.9) / L); q.x += dx * m; q.z += dz * m; this.gl.shadowMap.needsUpdate = true; this.touch(); } }
     }
     if (this.pts) this.moveParticles(this.clock);
   }
   drive(f, v, dt) { // illustration: kører rundt i rummet, mens den gør rent. Det er ikke den rigtige rute.
-    const r = roomAt(f.fl, v.it.x, v.it.y); if (!r) return;
-    v.a ??= 0.7; const p = v.v.position, nx = p.x + Math.cos(v.a) * dt * 0.45, ny = p.z + Math.sin(v.a) * dt * 0.45;
+    const r = v.room || roomAt(f.fl, v.it.x, v.it.y), p = v.v.position; if (!r) return;
+    if (p.x < r.x || p.x > r.x + r.w || p.z < r.y || p.z > r.y + r.d) { const dx = r.x + r.w / 2 - p.x, dz = r.y + r.d / 2 - p.z, L = Math.hypot(dx, dz), m = Math.min(1, (dt * 0.9) / L); p.x += dx * m; p.z += dz * m; this.gl.shadowMap.needsUpdate = true; return; } // på vej til det rum, den siger, den er i
+    v.a ??= 0.7; const nx = p.x + Math.cos(v.a) * dt * 0.45, ny = p.z + Math.sin(v.a) * dt * 0.45;
     // står den ved væggen eller et møbel, må den gerne køre væk derfra
     const hit = (nx < r.x + 0.3 && nx < p.x) || (nx > r.x + r.w - 0.3 && nx > p.x) || (ny < r.y + 0.3 && ny < p.z) || (ny > r.y + r.d - 0.3 && ny > p.z) || f.fl.items.some((i) => { if (SOFT.has(i.kind) || i === v.it) return false; const L = Math.hypot(i.x - nx, i.y - ny); return L < 0.55 && L < Math.hypot(i.x - p.x, i.y - p.z); });
     if (hit) v.a += 1.9 + Math.random(); else p.set(nx, 0, ny);
