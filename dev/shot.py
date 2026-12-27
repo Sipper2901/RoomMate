@@ -22,7 +22,7 @@ ALL={
  "room":("season=off&day=1",390,800,"()=>{v.enter('stue')}"),
  "edit":("",390,800,"()=>{v.edit()}"),
  "pick":("empty=1",390,800,"()=>{v.shadowRoot.querySelector('[data-b]').click()}"),
- "auto":("empty=1&day=1",1200,760,"async()=>{v.shadowRoot.querySelector('[data-b]').click();v.shadowRoot.querySelector('[data-ok]').click();await new Promise(r=>setTimeout(r,500));v.sc.stop();return JSON.stringify(saved.floors.map(f=>[f.name,f.rooms.length,f.openings.length,f.items.length]))}"),
+ "auto":("empty=1&day=1",1200,760,"async()=>{v.shadowRoot.querySelector('[data-b]').click();v.shadowRoot.querySelector('[data-ok]').click();await new Promise(r=>setTimeout(r,500));v.sc.stop();return JSON.stringify(v.plan.floors.map(f=>[f.name,f.rooms.length,f.openings.length,f.items.length]))}"),
  "heat":("day=1&season=off",390,800,"()=>{v.floor='f1';v.sc.show('f1');v.heat=true;v.state()}"),
 }
 SHOTS=[(k,*ALL[k]) for k in (sys.argv[1:] or ALL)]

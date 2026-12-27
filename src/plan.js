@@ -143,15 +143,16 @@ function split(list, x, y, w, d, out) {
 }
 
 // groups: [{name, areas:[{id,name,lights,windows,doors,things:[{kind,entity,name}]}]}]
-export function buildFromAreas(groups, name = "") {
+export function buildFromAreas(groups, name = "", size = null) {
   const plan = { ...emptyPlan(), name };
   for (const g of groups) {
     if (!g.areas.length) continue;
     const all = g.areas.map((a) => ({ a, ...roomKind(a.name) }));
     const inside = all.filter((r) => r.kind !== "outdoor").sort((p, q) => p.m2 - q.m2);
     const total = inside.reduce((s, r) => s + r.m2, 0);
-    const W = Math.round(Math.sqrt((total || 16) * 1.2) * 10) / 10;
-    const D = Math.round(((total || 16) / W) * 10) / 10;
+    // kendes husets ydre mål, bruges de. Ellers gættes der ud fra rummene
+    const W = size?.w || Math.round(Math.sqrt((total || 16) * 1.2) * 10) / 10;
+    const D = size?.d || Math.round(((total || 16) / W) * 10) / 10;
     const placed = [];
     if (inside.length) split(inside, 0, 0, W, D, placed);
     const yard = all.filter((r) => r.kind === "outdoor");
@@ -170,6 +171,7 @@ export function buildFromAreas(groups, name = "") {
       const src = g.areas.find((a) => a.id === r.area);
       openingsFor(floor, r, src);
     });
+    if (!plan.floors.length) frontDoor(floor);
     floor.rooms.forEach((r) => furnish(floor, r, g.areas.find((a) => a.id === r.area)));
     plan.floors.push(floor);
   }
@@ -177,7 +179,7 @@ export function buildFromAreas(groups, name = "") {
 }
 
 // Døre mellem naborum, så alle rum hænger sammen.
-function connect(floor) {
+export function connect(floor) {
   const rooms = floor.rooms.filter((r) => !r.outdoor);
   if (!rooms.length) return;
   const links = [];
@@ -202,7 +204,15 @@ function connect(floor) {
   }
 }
 
-function openingsFor(floor, r, src) {
+// Et hus uden dørsensor skal også have en hoveddør
+function frontDoor(floor) {
+  const ext = wallLines(floor).filter((w) => w.ext);
+  if (floor.openings.some((o) => o.type === "door" && ext.some((w) => onWall(w, o)))) return;
+  const r = floor.rooms.find((q) => q.kind === "hall") || floor.rooms.find((q) => !q.outdoor);
+  if (r) openingsFor(floor, r, { doors: [null], windows: [] }, false);
+}
+
+export function openingsFor(floor, r, src, guess = true) {
   if (r.outdoor) return;
   const edge = (w) => (w.o === "h" ? (Math.abs(w.c - r.y) < 0.06 || Math.abs(w.c - r.y - r.d) < 0.06) && w.a < r.x + r.w && w.b > r.x
     : (Math.abs(w.c - r.x) < 0.06 || Math.abs(w.c - r.x - r.w) < 0.06) && w.a < r.y + r.d && w.b > r.y);
@@ -213,7 +223,7 @@ function openingsFor(floor, r, src) {
   if (!ext.length) return;
   const doors = src.doors.map((e) => ["door", e]);
   const wins = src.windows.map((e) => ["window", e]);
-  if (!wins.length && r.kind !== "hall") wins.push(["window", null]);
+  if (guess && !wins.length && r.kind !== "hall") wins.push(["window", null]);
   const todo = [...doors, ...wins].slice(0, 6);
   todo.forEach(([type, entity], i) => {
     const w = ext[i % ext.length];
@@ -241,8 +251,9 @@ export const footprint = (it) => {
   return (it.rot || 0) % 180 ? [D, W] : [W, D];
 };
 
-function furnish(floor, r, src) {
-  const placed = [];
+// Finder plads i et rum uden at stå oven i andre ting eller foran en dør
+export function placer(floor, r) {
+  const placed = floor.items.filter((i) => !["rug", "lamp"].includes(i.kind) && roomAt(floor, i.x, i.y) === r).map((i) => { const [w, d] = footprint(i); return { x: i.x, y: i.y, w, d }; });
   const clear = (x, y, w, d, soft) => {
     if (x - w / 2 < r.x || x + w / 2 > r.x + r.w || y - d / 2 < r.y || y + d / 2 > r.y + r.d) return false;
     for (const o of floor.openings) {
@@ -272,6 +283,11 @@ function furnish(floor, r, src) {
     }
     return null;
   };
+  return { put, wall };
+}
+const BARE = { lights: [], windows: [], doors: [], things: [] };
+export function furnish(floor, r, src = BARE) {
+  const { put, wall } = placer(floor, r);
   const cx = r.x + r.w / 2, cy = r.y + r.d / 2;
   const media = src.things.filter((t) => t.kind === "tv" || t.kind === "speaker");
   const tv = src.things.find((t) => t.kind === "tv");
@@ -338,4 +354,26 @@ export function seasonFor(date) {
   const days = Math.round((date - easter(date.getFullYear())) / 864e5);
   if (days >= -7 && days <= 1) return "easter";
   return "none";
+}
+
+// Sætter én enhed ind i et rum. Står der allerede et TV eller et vindue uden enhed, får det den.
+export function placeDevice(floor, r, kind, entity) {
+  if (kind === "door" || kind === "window") {
+    const mine = (o) => (o.dir === "h" ? (Math.abs(o.y - r.y) < 0.1 || Math.abs(o.y - r.y - r.d) < 0.1) && o.x > r.x && o.x < r.x + r.w : (Math.abs(o.x - r.x) < 0.1 || Math.abs(o.x - r.x - r.w) < 0.1) && o.y > r.y && o.y < r.y + r.d);
+    const ext = wallLines(floor).filter((w) => w.ext), free = floor.openings.find((o) => o.type === kind && !o.entity && mine(o) && ext.some((w) => onWall(w, o)));
+    if (free) { free.entity = entity; return free; }
+    const n = floor.openings.length;
+    openingsFor(floor, r, { doors: kind === "door" ? [entity] : [], windows: kind === "window" ? [entity] : [] }, false);
+    return floor.openings[n] || null;
+  }
+  const free = floor.items.find((i) => i.kind === kind && !i.entity && roomAt(floor, i.x, i.y) === r);
+  if (free) { free.entity = entity; return free; }
+  const { wall } = placer(floor, r);
+  if (kind !== "lamp") { const it = wall(kind, undefined, { entity }, [1, 0, 0.7, 0.35, 0.5]); if (it) return it; }
+  // lamper fordeles, så de ikke hænger oven i hinanden
+  const same = floor.items.filter((i) => roomAt(floor, i.x, i.y) === r && i.kind === "lamp"), wide = r.w >= r.d; let best = null;
+  for (const f of [0.5, 0.25, 0.75, 0.38, 0.62, 0.15, 0.85]) { const x = wide ? r.x + r.w * f : r.x + r.w / 2, y = wide ? r.y + r.d / 2 : r.y + r.d * f, d = Math.min(9, ...same.map((i) => Math.hypot(i.x - x, i.y - y))); if (!best || d > best.d + 0.05) best = { d, x, y }; }
+  const it = { id: uid("t"), kind, x: r2(best.x), y: r2(best.y), rot: 0, entity };
+  floor.items.push(it);
+  return it;
 }

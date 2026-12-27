@@ -1,40 +1,47 @@
-import { bounds, wallLines, wallPieces, nearestWall, placeOnWall, footprint, roomAt, uid, buildFromAreas, emptyPlan, roomKind, onWall } from "./plan.js";
-import { CATALOG } from "./i18n.js";
-import { areaInfo, nameOf, dom, OPENING } from "./ha.js";
+import { bounds, wallLines, wallPieces, nearestWall, placeOnWall, footprint, roomAt, uid, buildFromAreas, emptyPlan, roomKind, onWall, connect, placeDevice, placer, furnish } from "./plan.js";
+import { GROUPS } from "./i18n.js";
+import { areaInfo, nameOf, dom, OPENING, areaIndex, unplaced } from "./ha.js";
 import { icon, esc } from "./ui.js";
+import { findRooms } from "./detect.js";
 
 const DOMAINS = { lamp: ["light", "switch"], floorlamp: ["light", "switch"], tv: ["media_player"], speaker: ["media_player"], vacuum: ["vacuum"], radiator: ["climate", "switch", "sensor"], fireplace: ["climate", "switch", "binary_sensor"] };
 const COLORS = { bath: "#cfe0e2", kitchen: "#f0ddb4", living: "#f3d3b3", bed: "#dcd3e6", kid: "#d8e4c4", office: "#d3dcea", hall: "#e6ddcf", outdoor: "#c8d9ae", room: "#eadfce" };
 const g1 = (n) => Math.round(n * 10) / 10, clone = (o) => JSON.parse(JSON.stringify(o));
 
 // Eget spørgsmål i stedet for browserens, som nogle apps ikke viser
-export const ask = (host, text, t, yes) => new Promise((done) => {
+export const ask = (host, text, t, yes, note = "") => new Promise((done) => {
   const el = document.createElement("div"); el.className = "hello"; el.style.zIndex = 8;
-  el.innerHTML = `<div role="alertdialog"><h2>${esc(text)}</h2><div class="acts"><button class="btn p" data-y>${yes}</button><button class="btn" data-n>${t("cancel")}</button></div></div>`;
+  el.innerHTML = `<div role="alertdialog"><h2>${esc(text)}</h2>${note ? `<p>${esc(note)}</p>` : ""}<div class="acts"><button class="btn p" data-y>${yes}</button><button class="btn" data-n>${t("cancel")}</button></div></div>`;
   el.onclick = (e) => { const b = e.target.closest("button"); if (b) { el.remove(); done("y" in b.dataset); } };
   host.appendChild(el); el.querySelector("[data-n]").focus();
 });
 
+export const readPlan = async (file) => { // giver fejl, hvis filen ikke er en plan
+  const p = JSON.parse(await file.text());
+  if (!Array.isArray(p.floors) || !p.floors.length || !p.floors.every((x) => Array.isArray(x.rooms) && Array.isArray(x.items) && Array.isArray(x.openings))) throw new Error("plan");
+  return { ...emptyPlan(), ...p };
+};
+
 /* ---------- første gang: vælg områder ---------- */
-export function areaPicker(host, hass, t, done, cancel) {
+export function areaPicker(host, hass, t, done, size) {
   const floors = Object.values(hass.floors || {}).sort((a, b) => (a.level ?? 0) - (b.level ?? 0)), areas = Object.values(hass.areas || {});
   const groups = [...floors.map((f) => ({ id: f.floor_id, name: f.name, areas: areas.filter((a) => a.floor_id === f.floor_id) })), { id: null, name: t("no_floor"), areas: areas.filter((a) => !a.floor_id || !hass.floors?.[a.floor_id]) }].filter((g) => g.areas.length);
   const el = document.createElement("div"); el.className = "hello";
   el.innerHTML = `<div><h2>${t("pick_areas")}</h2>${groups.map((g, i) => `<h3>${esc(g.name)}</h3>${g.areas.map((a) => `<label class="ck"><input type="checkbox" data-g="${i}" value="${esc(a.area_id)}" ${(g.id || !floors.length) && !/server|netværk|network|system/i.test(a.name + g.name) ? "checked" : ""}>${esc(a.name)}</label>`).join("")}`).join("")}<div class="acts"><button class="btn p" data-ok>${t("build")}</button><button class="btn" data-no>${t("cancel")}</button></div></div>`;
   const ok = el.querySelector("[data-ok]"), upd = () => { ok.disabled = !el.querySelector("input:checked"); };
   el.addEventListener("change", upd); upd();
-  el.querySelector("[data-no]").onclick = () => { el.remove(); cancel?.(); };
+  el.querySelector("[data-no]").onclick = () => { el.remove(); };
   ok.onclick = () => {
     const pick = groups.map((g, i) => ({ name: g.id ? g.name : floors.length ? g.name : t("floor") + " 1", areas: [...el.querySelectorAll(`input[data-g="${i}"]:checked`)].map((c) => ({ id: c.value, name: hass.areas[c.value].name, ...areaInfo(hass, c.value) })) }));
-    el.remove(); done(buildFromAreas(pick));
+    el.remove(); done(buildFromAreas(pick, "", size));
   };
   host.appendChild(el);
 }
 
 /* ---------- tegneværktøjet ---------- */
 export class Editor {
-  constructor(host, { plan, hass, t, floor, save, close, toast }) {
-    Object.assign(this, { host, hass, t, save, close, toast, plan: clone(plan) });
+  constructor(host, { plan, hass, t, floor, save, close, toast, picture }) {
+    this.pics = []; Object.assign(this, { host, hass, t, save, close, toast }); this.plan = this.lift(clone(plan));
     if (!this.plan.floors.length) this.plan.floors.push({ id: uid("f"), name: t("floor") + " 1", rooms: [], openings: [], items: [] });
     this.fi = Math.max(0, this.plan.floors.findIndex((f) => f.id === floor));
     this.hist = []; this.tool = null; this.sel = null; this.ptr = new Map(); this.orig = JSON.stringify(this.plan);
@@ -42,9 +49,11 @@ export class Editor {
     this.el.innerHTML = `<div class="hd"></div><div class="cv"><svg></svg><div class="hint"></div></div><div class="ft"></div>`;
     host.appendChild(this.el);
     this.svg = this.el.querySelector("svg"); this.ft = this.el.querySelector(".ft");
-    this.events(); requestAnimationFrame(() => { this.fit(); this.all(); });
+    this.events(); requestAnimationFrame(() => { this.fit(); this.all(); if (picture) this.setPhoto(picture); });
     this.ro = new ResizeObserver(() => { if (!this.fitted) this.fit(); this.draw(); }); this.ro.observe(this.svg);
   }
+  lift(p) { for (const f of p.floors) if (f.photo?.src?.startsWith("data:")) f.photo.src = `#${this.pics.push(f.photo.src) - 1}`; return p; }
+  pic(src) { return src[0] === "#" ? this.pics[+src.slice(1)] : src; }
   get f() { return this.plan.floors[this.fi]; }
   remove() { this.ro.disconnect(); this.el.remove(); }
   mark() { this.hist.push(JSON.stringify(this.plan)); if (this.hist.length > 60) this.hist.shift(); }
@@ -63,7 +72,7 @@ export class Editor {
       if (b.dataset.f) { if (+b.dataset.f === this.fi) this.panel("floor"); else { this.fi = +b.dataset.f; this.sel = null; this.tool = null; this.fit(); this.all(); } } else if (b.dataset.a === "undo") this.undo();
       else if (b.dataset.a === "addf") { this.mark(); const p = this.f; this.plan.floors.push({ id: uid("f"), name: `${t("floor")} ${this.plan.floors.length + 1}`, rooms: [], openings: [], items: [] }); this.fi = this.plan.floors.length - 1; void p; this.sel = null; this.all(); } else if (b.dataset.a === "close") { if (JSON.stringify(this.plan) === this.orig || (await ask(this.el, t("discard"), t, t("discard_yes")))) this.close(); } else if (b.dataset.a === "save") {
         b.disabled = true;
-        const p = clone(this.plan);
+        const p = clone(this.plan); for (const f of p.floors) if (f.photo) f.photo.src = this.pic(f.photo.src);
         for (const f of p.floors) { const L = wallLines(f); f.openings = f.openings.filter((o) => L.some((w) => onWall(w, o))); }
         p.floors = p.floors.filter((f) => f.rooms.length || f.items.length || p.floors.length === 1);
         if (await this.save(p)) this.close(); else b.disabled = false;
@@ -77,17 +86,18 @@ export class Editor {
     const W = this.svg.clientWidth, H = this.svg.clientHeight;
     for (let x = Math.ceil(-this.ox / s); x * s + this.ox < W; x++) out.push(`<line x1="${X(x)}" y1="0" x2="${X(x)}" y2="${H}" stroke="#e0d6c4"/>`);
     for (let y = Math.ceil(-this.oy / s); y * s + this.oy < H; y++) out.push(`<line x1="0" y1="${Y(y)}" x2="${W}" y2="${Y(y)}" stroke="#e0d6c4"/>`);
-    if (f.photo) out.push(`<image href="${esc(f.photo.src)}" x="${X(f.photo.x)}" y="${Y(f.photo.y)}" width="${f.photo.w * s}" height="${f.photo.w * f.photo.ratio * s}" preserveAspectRatio="none" opacity=".6" ${this.tool === "photo" ? 'data-photo="1"' : ""}/>`);
+    if (f.photo) out.push(`<image href="${esc(this.pic(f.photo.src))}" x="${X(f.photo.x)}" y="${Y(f.photo.y)}" width="${f.photo.w * s}" height="${f.photo.w * f.photo.ratio * s}" preserveAspectRatio="none" opacity=".6" ${this.tool === "photo" ? 'data-photo="1"' : ""}/>`);
     const num1 = (n) => n.toLocaleString(this.t.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    for (const r of f.rooms) out.push(`<rect data-id="${r.id}" x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * s}" height="${r.d * s}" fill="${COLORS[r.outdoor ? "outdoor" : r.kind] || COLORS.room}" fill-opacity="${f.photo ? 0.45 : 1}" ${r.outdoor ? 'stroke="#8fa56f" stroke-dasharray="6 5" stroke-width="2"' : ""}/>`);
+    const site = this.plan.site; if (site) { const b = bounds(f), cx = f.rooms.length ? (b.x0 + b.x1) / 2 : 0, cy = f.rooms.length ? (b.y0 + b.y1) / 2 : 0; out.push(`<path pointer-events="none" d="M${site.poly.map(([x, y]) => `${X(cx + x)} ${Y(cy + y)}`).join("L")}Z" fill="none" stroke="#2a55c8" stroke-width="2" stroke-dasharray="9 6"/>`); }
+    for (const r of f.rooms) out.push(`<rect data-id="${esc(r.id)}" x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * s}" height="${r.d * s}" fill="${COLORS[r.outdoor ? "outdoor" : r.kind] || COLORS.room}" fill-opacity="${f.photo ? 0.45 : 1}" ${r.outdoor ? 'stroke="#8fa56f" stroke-dasharray="6 5" stroke-width="2"' : ""}/>`);
     for (const p of wallPieces(f)) { const h = p.o === "h", th = Math.max(4, 0.12 * s); out.push(h ? `<rect pointer-events="none" x="${X(p.a)}" y="${this.Y(p.c) - th / 2}" width="${(p.b - p.a) * s}" height="${th}" fill="${p.h < 1 ? "#b8d3dc" : "#4a4038"}"/>` : `<rect pointer-events="none" x="${this.X(p.c) - th / 2}" y="${Y(p.a)}" width="${th}" height="${(p.b - p.a) * s}" fill="${p.h < 1 ? "#b8d3dc" : "#4a4038"}"/>`); }
     const items = [...f.items].sort((a, b) => (b.kind === "rug") - (a.kind === "rug"));
     for (const i of items) {
       const [w, d] = footprint(i), on = sel === i.id, lamp = ["lamp", "floorlamp"].includes(i.kind), col = on ? "#f2742c" : i.entity ? "#a5601b" : "#8d7d6a";
-      if (lamp) out.push(`<circle data-id="${i.id}" cx="${X(i.x)}" cy="${Y(i.y)}" r="${Math.max(9, 0.2 * s)}" fill="${i.entity ? "#ffc861" : "#fff"}" stroke="${col}" stroke-width="2.5"/>`);
+      if (lamp) out.push(`<circle data-id="${esc(i.id)}" cx="${X(i.x)}" cy="${Y(i.y)}" r="${Math.max(9, 0.2 * s)}" fill="${i.entity ? "#ffc861" : "#fff"}" stroke="${col}" stroke-width="2.5"/>`);
       else {
         const small = Math.max(w, d) < 0.3, ww = small ? 0.3 : w, dd = small ? 0.3 : d;
-        out.push(`<rect data-id="${i.id}" x="${X(i.x - ww / 2)}" y="${Y(i.y - dd / 2)}" width="${ww * s}" height="${dd * s}" rx="${Math.min(6, 0.07 * s)}" fill="${on ? "#ffe3cc" : i.kind === "rug" ? "#e3b79e" : "#fffaf0"}" fill-opacity="${i.kind === "rug" ? 0.6 : 0.95}" stroke="${col}" stroke-width="${on ? 2.5 : 1.4}"/>`);
+        out.push(`<rect data-id="${esc(i.id)}" x="${X(i.x - ww / 2)}" y="${Y(i.y - dd / 2)}" width="${ww * s}" height="${dd * s}" rx="${Math.min(6, 0.07 * s)}" fill="${on ? "#ffe3cc" : i.kind === "rug" ? "#e3b79e" : "#fffaf0"}" fill-opacity="${i.kind === "rug" ? 0.6 : 0.95}" stroke="${col}" stroke-width="${on ? 2.5 : 1.4}"/>`);
         const a = ((i.rot || 0) * Math.PI) / 180, L = ((i.rot || 0) % 180 ? w : d) / 2 - 0.07; // stregen viser ryggen
         if (!small && i.kind !== "rug") { const bx = i.x - Math.sin(a) * L, by = i.y - Math.cos(a) * L, hw = ((i.rot || 0) % 180 ? d : w) / 2 - 0.06; out.push(`<line pointer-events="none" x1="${X(bx - Math.cos(a) * hw)}" y1="${Y(by - Math.sin(a) * hw)}" x2="${X(bx + Math.cos(a) * hw)}" y2="${Y(by + Math.sin(a) * hw)}" stroke="${col}" stroke-width="2.5" stroke-linecap="round"/>`); }
       }
@@ -98,7 +108,7 @@ export class Editor {
       const h = o.dir === "h", on = sel === o.id, bad = !L.some((w) => onWall(w, o)), c = bad ? "#c8321e" : on ? "#f2742c" : o.entity ? "#a5601b" : "#7d8d92";
       out.push(`<line pointer-events="none" x1="${X(o.x - (h ? o.w / 2 : 0))}" y1="${Y(o.y - (h ? 0 : o.w / 2))}" x2="${X(o.x + (h ? o.w / 2 : 0))}" y2="${Y(o.y + (h ? 0 : o.w / 2))}" stroke="${c}" stroke-width="${o.type === "opening" ? 2 : o.type === "window" ? 5 : 3}" ${o.type === "opening" ? 'stroke-dasharray="5 5"' : ""}/>`);
       if (o.type === "door") out.push(`<path pointer-events="none" d="${h ? `M${X(o.x - o.w / 2)} ${Y(o.y)} V${Y(o.y - o.w)} A${o.w * s} ${o.w * s} 0 0 1 ${X(o.x + o.w / 2)} ${Y(o.y)}` : `M${X(o.x)} ${Y(o.y + o.w / 2)} H${X(o.x - o.w)} A${o.w * s} ${o.w * s} 0 0 1 ${X(o.x)} ${Y(o.y - o.w / 2)}`}" fill="none" stroke="${c}" stroke-width="1.6"/>`);
-      const hit = 26; out.push(h ? `<rect data-id="${o.id}" x="${X(o.x - o.w / 2)}" y="${this.Y(o.y) - hit / 2}" width="${o.w * s}" height="${hit}" fill="transparent"/>` : `<rect data-id="${o.id}" x="${this.X(o.x) - hit / 2}" y="${Y(o.y - o.w / 2)}" width="${hit}" height="${o.w * s}" fill="transparent"/>`);
+      const hit = 26; out.push(h ? `<rect data-id="${esc(o.id)}" x="${X(o.x - o.w / 2)}" y="${this.Y(o.y) - hit / 2}" width="${o.w * s}" height="${hit}" fill="transparent"/>` : `<rect data-id="${esc(o.id)}" x="${this.X(o.x) - hit / 2}" y="${Y(o.y - o.w / 2)}" width="${hit}" height="${o.w * s}" fill="transparent"/>`);
     }
     const r = f.rooms.find((q) => q.id === sel);
     if (r) {
@@ -197,13 +207,14 @@ export class Editor {
     let html;
     if (k === "rooms") {
       const areas = Object.values(this.hass.areas || {}).sort((a, b) => a.name.localeCompare(b.name));
-      html = `<label>${t("name")}<input data-p="name" value="${esc(o.name)}"></label><label>${t("area")}<select data-p="area"><option value="">${t("none")}</option>${areas.map((a) => `<option value="${esc(a.area_id)}" ${a.area_id === o.area ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>${num("w", o.w, t("width"))}${num("d", o.d, t("depth"))}<label>${t("flooring")}<select data-p="floor"><option value="">${t("auto") && "–"}</option>${["wood", "dark", "tile", "concrete", "carpet", "grass", "paving", "deck"].map((x) => `<option value="${x}" ${x === o.floor ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label><label class="ck" style="margin-top:18px"><input type="checkbox" data-p="outdoor" ${o.outdoor ? "checked" : ""}>${t("outdoor")}</label>`;
+      html = `<label>${t("name")}<input data-p="name" value="${esc(o.name)}"></label><label>${t("area")}<select data-p="area"><option value="">${t("none")}</option>${areas.map((a) => `<option value="${esc(a.area_id)}" ${a.area_id === o.area ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>${num("w", o.w, t("width"))}${num("d", o.d, t("depth"))}<label>${t("flooring")}<select data-p="floor"><option value="">${t("auto") && "–"}</option>${["wood", "dark", "tile", "concrete", "carpet", "grass", "paving", "deck"].map((x) => `<option value="${x}" ${x === o.floor ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label><label class="ck" style="margin-top:18px"><input type="checkbox" data-p="outdoor" ${o.outdoor ? "checked" : ""}>${t("outdoor")}</label><button class="btn full" data-a="furn">${icon("sofa")}${t("furnish")}</button>${(() => { const L = areaIndex(this.hass)[o.area] || []; return L.length ? `<details class="full"><summary>${t("hidden")} (${L.length - L.filter((e) => o.hide?.includes(e)).length}/${L.length})</summary>${L.map((e) => `<label class="ck"><input type="checkbox" data-show="${esc(e)}" ${o.hide?.includes(e) ? "" : "checked"}>${esc(nameOf(this.hass, e))}</label>`).join("")}</details>` : ""; })()}`;
     } else if (k === "openings") html = `${o.type === "opening" ? "" : this.entField(o, ["binary_sensor", "cover", "lock"], OPENING)}${num("w", o.w, t("width"))}`;
     else { const [w, d] = footprint({ ...o, rot: 0 }); html = `${this.entField(o, DOMAINS[o.kind])}${num("w", w, t("width"))}${num("d", d, t("depth"))}`; }
     this.ft.innerHTML = `<div class="hd"><b style="flex:1;padding-left:8px;font-size:17px">${esc(k === "rooms" ? o.name : k === "items" ? t(o.kind) : t(o.type))}</b>${k === "items" ? `<button class="ib" data-a="rot" aria-label="${t("rotate")}">${icon("rotate")}</button><button class="ib" data-a="copy" aria-label="${t("copy")}">${icon("copy")}</button>` : ""}<button class="ib" data-a="del" aria-label="${t("del")}" style="color:#ff9b7d">${icon("del")}</button><button class="btn" data-a="ok">${t("done")}</button></div><div class="insp" style="padding-top:0">${html}</div>`;
     this.ft.onclick = (e) => {
       const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
       if (a !== "ok") this.mark();
+      if (a === "furn") { const n = this.f.items.length; furnish(this.f, o); this.sel = this.f.items.length > n ? null : this.sel; if (this.f.items.length === n) this.toast(t("no_space")); return this.all(); }
       if (a === "rot") { o.rot = ((o.rot || 0) + 90) % 360; this.draw(); this.head(); return; }
       if (a === "copy") { const c = { ...o, id: uid("t"), x: o.x + 0.4, y: o.y + 0.4 }; delete c.entity; this.f.items.push(c); this.sel = c.id; }
       if (a === "del") { this.f[k] = this.f[k].filter((q) => q !== o); this.sel = null; }
@@ -211,35 +222,68 @@ export class Editor {
       this.all();
     };
     this.ft.onchange = (e) => {
+      const show = e.target.dataset.show; if (show) { this.mark(); o.hide = (o.hide || []).filter((x) => x !== show); if (!e.target.checked) o.hide.push(show); if (!o.hide.length) delete o.hide; this.head(); return; }
       const p = e.target.dataset.p; if (!p) return; this.mark();
       if (p === "outdoor") { o.outdoor = e.target.checked; } else if (p === "w" || p === "d") { const v = parseFloat(e.target.value.replace(",", ".")); if (v >= 0.1 && v <= 60) o[p] = v; } else if (e.target.value.trim()) o[p] = e.target.value.trim(); else if (p !== "name") delete o[p];
       if (p === "name" && k === "rooms") { const q = roomKind(o.name).kind; o.kind = q; if (q === "outdoor") o.outdoor = true; }
-      if (p === "area" && o.area && o.name === t("room")) { o.name = this.hass.areas[o.area].name; o.kind = roomKind(o.name).kind; this.foot(); }
+      if (p === "area" && o.area && new RegExp(`^${t("room")}( \\d+)?$`).test(o.name)) { o.name = this.hass.areas[o.area].name; o.kind = roomKind(o.name).kind; this.foot(); }
       this.head(); this.draw();
     };
+  }
+  async setPhoto(file) { // billedet lægges under tegningen
+    if (/pdf/i.test(file.type + file.name)) return this.toast(this.t("no_pdf"));
+    const url = URL.createObjectURL(file);
+    try {
+      const im = new Image(); im.src = url; await im.decode(); const W = im.naturalWidth || 1200, H = im.naturalHeight || 900, k = Math.min(1, 1400 / Math.max(W, H)), c = document.createElement("canvas"); c.width = W * k; c.height = H * k;
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      const f = this.f, b = bounds(f); this.mark(); f.photo = { src: `#${this.pics.push(c.toDataURL("image/jpeg", 0.72)) - 1}`, x: f.rooms.length ? b.x0 : 0, y: f.rooms.length ? b.y0 : 0, w: f.rooms.length ? g1(b.x1 - b.x0) : 10, ratio: c.height / c.width }; this.fit(); this.head(); this.panel("photo");
+    } catch { this.toast(this.t("failed")); } finally { URL.revokeObjectURL(url); }
+  }
+  async detect() {
+    const f = this.f, P = f.photo, t = this.t; if (f.rooms.length && !(await ask(this.el, t("replace_rooms"), t, t("replace_yes")))) return;
+    const im = new Image(); im.src = this.pic(P.src); await im.decode();
+    const w = Math.round(Math.min(900, P.w * 40)), h = Math.round(w * P.ratio), c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(im, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h); for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 3 + px[i * 4 + 1] * 6 + px[i * 4 + 2]) / 10;
+    const R = findRooms(gray, w, h, w / P.w); if (!R.length) return this.toast(t("found0"));
+    this.mark(); f.rooms = R.map((r, i) => ({ id: uid("r"), name: `${t("room")} ${i + 1}`, kind: "room", ...r, x: +(r.x + P.x).toFixed(2), y: +(r.y + P.y).toFixed(2) })); f.openings = []; f.items = []; connect(f);
+    this.pan = null; this.tool = null; this.fit(); this.all(); this.toast(`${R.length} ${t("found")}`);
   }
   panel(kind) {
     const t = this.t, f = this.f, P = this.plan, end = () => { this.pan = null; this.tool = null; this.all(); };
     this.sel = null; this.pan = kind; this.ft.onchange = null;
     const hd = (x) => `<div class="hd"><b style="flex:1;padding-left:8px;font-size:17px">${x}</b><button class="btn" data-a="ok">${t("done")}</button></div>`;
     if (kind === "thing") {
-      this.ft.innerHTML = `${hd(t("choose_thing"))}<div class="cat">${CATALOG.map((k) => `<button data-k="${k}">${t(k)}</button>`).join("")}</div>`;
+      const list = () => unplaced(this.hass, P), tab0 = this.tab || (list().length ? "dev" : "fur"); this.tab = tab0;
+      this.ft.innerHTML = `${hd(t("choose_thing"))}<div class="pick"><div class="seg2"><button class="tab" data-tab="dev">${t("my_devices")}</button><button class="tab" data-tab="fur">${t("furniture")}</button></div><input type="search" placeholder="${t("search")}" aria-label="${t("search")}"></div><div class="res"></div>`;
+      const inp = this.ft.querySelector("[type=search]"), res = this.ft.querySelector(".res");
+      const show = () => {
+        const q = inp.value.trim().toLowerCase(), hit = (x) => !q || x.toLowerCase().includes(q);
+        this.ft.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === this.tab));
+        if (this.tab === "dev") {
+          const L = list(), S = L.filter((d) => hit(`${nameOf(this.hass, d.entity)} ${d.room.name} ${t(d.kind)}`)), linked = P.floors.some((x) => x.rooms.some((r) => r.area));
+          res.innerHTML = L.length ? `<div style="padding:0 12px 8px"><button class="btn p" style="width:100%" data-all>${t("place_all")} (${S.length})</button></div>${S.map((d) => `<button class="mi" data-e="${esc(d.entity)}">${icon({ lamp: "bulb", window: "winc", door: "doorc" }[d.kind] || dom(d.entity))}<span>${esc(nameOf(this.hass, d.entity))}<small>${esc(d.room.name)} · ${t(d.kind)}</small></span>${icon("plus")}</button>`).join("") || `<p class="nt">${t("no_hits")}</p>`}` : `<p class="nt">${t(linked ? "all_placed" : "need_area")}</p>`;
+        } else res.innerHTML = Object.entries(GROUPS).map(([g, ks]) => { const K = ks.filter((k) => hit(t(k))); return K.length ? `<h3 class="gh">${t(g)}</h3><div class="cat">${K.map((k) => `<button data-k="${k}">${t(k)}</button>`).join("")}</div>` : ""; }).join("") || `<p class="nt">${t("no_hits")}</p>`;
+      };
+      show(); inp.oninput = show;
+      const add = (d) => placeDevice(P.floors[d.fi], d.room, d.kind, d.entity);
       this.ft.onclick = (e) => {
-        const k = e.target.closest("[data-k]")?.dataset.k; if (e.target.closest("[data-a]")) return end(); if (!k) return;
-        this.mark(); const c = { x: (this.svg.clientWidth / 2 - this.ox) / this.s, y: (this.svg.clientHeight / 2 - this.oy) / this.s }, r = roomAt(f, c.x, c.y) || f.rooms[0], it = { id: uid("t"), kind: k, x: g1(r ? r.x + r.w / 2 : c.x), y: g1(r ? r.y + r.d / 2 : c.y), rot: 0 };
-        f.items.push(it); this.pan = null; this.sel = it.id; this.all();
+        const T = e.target.closest("[data-tab]")?.dataset.tab, k = e.target.closest("[data-k]")?.dataset.k, en = e.target.closest("[data-e]")?.dataset.e;
+        if (e.target.closest("[data-a]")) return end(); if (T) { this.tab = T; return show(); }
+        if (e.target.closest("[data-all]")) { this.mark(); const q = inp.value.trim().toLowerCase(), n = list().filter((d) => !q || `${nameOf(this.hass, d.entity)} ${d.room.name} ${t(d.kind)}`.toLowerCase().includes(q)).filter((d) => add(d)).length; this.head(); this.draw(); show(); return this.toast(`${n} ${t("added")}`); }
+        if (en) { this.mark(); const d = list().find((x) => x.entity === en), o = add(d); if (!o) return this.toast(t("no_space")); if (this.fi !== d.fi) { this.fi = d.fi; this.fit(); } this.pan = null; this.sel = o.id; return this.all(); }
+        if (!k) return;
+        this.mark(); const c = { x: (this.svg.clientWidth / 2 - this.ox) / this.s, y: (this.svg.clientHeight / 2 - this.oy) / this.s }, r = roomAt(f, c.x, c.y) || f.rooms[0];
+        let it = r && !["lamp", "rug"].includes(k) ? placer(f, r).wall(k) : null; // en ledig plads langs væggen, hvis der er en
+        if (!it) f.items.push((it = { id: uid("t"), kind: k, x: g1(r ? r.x + r.w / 2 : c.x), y: g1(r ? r.y + r.d / 2 : c.y), rot: 0 }));
+        this.pan = null; this.sel = it.id; this.all();
       };
     } else if (kind === "photo") {
       this.tool = "photo"; this.draw();
-      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t("photo_txt")}</div><button class="btn p" data-a="pick">${t("photo_pick")}</button>${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*" hidden></div>`;
-      this.ft.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } };
+      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t("photo_txt")}</div><button class="btn ${f.photo ? "" : "p"} full" data-a="pick">${t("photo_pick")}</button>${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn p" data-a="find" style="align-self:end">${t("find")}</button><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*" hidden></div>`;
+      this.ft.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") this.detect(); };
       this.ft.onchange = async (e) => {
         if (e.target.type === "number") { const v = parseFloat(e.target.value); if (v > 0) { this.mark(); f.photo.w = v; this.draw(); } return; }
-        const file = e.target.files[0]; if (!file) return;
-        try {
-          const im = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-          const b = bounds(f); this.mark(); f.photo = { src: c.toDataURL("image/jpeg", 0.72), x: b.x0, y: b.y0, w: f.rooms.length ? g1(b.x1 - b.x0) : 10, ratio: c.height / c.width }; this.fit(); this.panel("photo");
-        } catch { this.toast(t("failed")); }
+        if (e.target.files[0]) this.setPhoto(e.target.files[0]);
       };
     } else if (kind === "floor") {
       this.ft.innerHTML = `${hd(t("floor"))}<div class="insp" style="padding-top:0"><label>${t("name")}<input value="${esc(f.name)}"></label>${P.floors.length > 1 ? `<button class="btn r" data-a="del" style="align-self:end">${t("del_floor")}</button>` : ""}</div>`;
@@ -247,15 +291,12 @@ export class Editor {
       this.ft.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "del") { this.mark(); P.floors.splice(this.fi, 1); this.fi = 0; this.fit(); } if (a) end(); };
     } else {
       const we = this.entities(["weather"]);
-      this.ft.innerHTML = `${hd(t("more"))}<div class="insp" style="padding-top:0"><label>${t("season")}<select data-p="season">${["auto", "off", "christmas", "newyear", "easter", "halloween"].map((s) => `<option value="${s}" ${s === (P.season || "auto") ? "selected" : ""}>${t(s)}</option>`).join("")}</select></label><label>${t("weather_ent")}<select data-p="weather"><option value="">–</option>${we.map(([e, n]) => `<option value="${esc(e)}" ${e === P.weather ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label class="full">${t("north")}<input type="number" min="0" max="359" data-p="north" value="${P.north || 0}"></label>${this.hass.demo ? "" : `<button class="btn" data-a="exp">${t("export")}</button>`}<button class="btn" data-a="imp">${t("import")}</button><button class="btn r full" data-a="re">${t("rebuild")}</button><input type="file" accept=".json,application/json" hidden></div>`;
-      this.ft.onchange = async (e) => {
-        if (e.target.type === "file") { try { const p = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(p.floors) || !p.floors.every((x) => Array.isArray(x.rooms) && Array.isArray(x.items) && Array.isArray(x.openings))) throw 0; this.mark(); this.plan = { ...emptyPlan(), ...p }; if (!this.plan.floors.length) throw 0; this.fi = 0; this.fit(); end(); } catch { this.toast(t("bad_file")); } return; }
+      this.ft.innerHTML = `${hd(t("more"))}<div class="insp" style="padding-top:0"><label>${t("season")}<select data-p="season">${["auto", "off", "christmas", "newyear", "easter", "halloween"].map((s) => `<option value="${s}" ${s === (P.season || "auto") ? "selected" : ""}>${t(s)}</option>`).join("")}</select></label><label>${t("weather_ent")}<select data-p="weather"><option value="">–</option>${we.map(([e, n]) => `<option value="${esc(e)}" ${e === P.weather ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label class="full">${t("north")}<input type="number" min="0" max="359" data-p="north" value="${P.north || 0}"></label></div>`;
+      this.ft.onchange = (e) => {
         this.mark(); const p = e.target.dataset.p; if (p === "north") P.north = parseFloat(e.target.value) || 0; else if (e.target.value) P[p] = e.target.value; else delete P[p]; this.head();
       };
       this.ft.onclick = (e) => {
-        const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "imp") this.ft.querySelector("[type=file]").click();
-        if (a === "exp") { const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([JSON.stringify(P)], { type: "application/json" })); l.download = "roommate-plan.json"; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5e3); }
-        if (a === "re") areaPicker(this.el, this.hass, t, async (p) => { if (!(await ask(this.el, t("replace"), t, t("replace_yes")))) return; this.mark(); this.plan = { ...P, floors: p.floors }; this.fi = 0; this.fit(); end(); });
+        if (e.target.closest("[data-a=ok]")) end();
       };
     }
   }

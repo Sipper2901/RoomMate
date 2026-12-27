@@ -33,11 +33,17 @@
 
 🌡️ **Overblik.** Åbne døre og vinduer vises på huset, og termometeret farver rummene efter temperatur.
 
-✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og sæt døre, vinduer og cirka 40 slags møbler og enheder ind. Et foto af plantegningen kan bruges som underlag.
+✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
+
+📐 **Brug din plantegning.** Indlæs et billede af plantegningen, og tryk *Find rummene*. Du kan hente huset igen som RoomMate-fil eller som en almindelig plantegning med mål.
+
+🧭 **Husets mål og retning.** RoomMate kan slå bygningen op på et åbent kort, så huset får de rigtige ydre mål og solen kommer fra den rigtige side.
+
+🏘️ **Flere huse.** Lav et hus mere til sommerhuset eller til at prøve ting af, og giv det sit eget punkt i sidemenuen.
 
 🎄 **Årstid og vejr.** Dag og nat følger solen, og sne og regn følger din vejrtjeneste. Huset pyntes til jul, nytår, påske og halloween. Pynten kan slås fra.
 
-🍽️ **MenuMate.** Har du [MenuMate](https://github.com/Sipper2901/MenuMate), vises aftenens ret øverst.
+🍽️ **MenuMate.** Har du [MenuMate](https://github.com/Sipper2901/MenuMate), vises aftenens ret øverst. Det er to selvstændige projekter, og RoomMate virker fint uden.
 
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
 
@@ -70,20 +76,28 @@ Det går nemmest, når dine enheder ligger i områder, og områderne ligger på 
 type: custom:roommate-card
 floor: Stueplan   # valgfri: start på denne etage
 height: 500       # valgfri: højde i pixels
+home: Sommerhus   # valgfri: vis altid dette hus
 ```
 
 I en visning af typen *Panel* fylder kortet hele skærmen.
 
+## Start forfra, gem og slet
+
+Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæse en plan eller plantegning, hente huset som fil og slette det igen. Det seneste hus kan gendannes, hvis du fortryder.
+
 ## Godt at vide
 
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
-- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset.
-- Alle, der kan logge ind i din Home Assistant, kan læse planen og et eventuelt foto af plantegningen.
-- Låse og porte åbner Home Assistants eget vindue, så et fejltryk ikke låser op.
+- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv trykker *Søg* under *Hent husets mål og retning*. Så sendes stedets koordinater til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
+- Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
+- En RoomMate-fil indeholder rumnavne, enheder og eventuelt fotoet af plantegningen. Tænk over, hvem du deler den med.
+- Låse og porte åbner Home Assistants eget vindue, så et fejltryk ikke låser op. En stikkontakt spørger, før den slukkes.
 
 ## Begrænsninger
 
 - Rum er rektangler. Et L-formet rum laves af to rum med en *Åbning* imellem.
+- *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til. PDF kan ikke læses, men et skærmbillede kan.
 - Væggene er skåret over, så man kan se ind. Der er intet tag.
 - Robotstøvsugeren kører rundt i rummet, når den gør rent, men det er ikke dens rigtige rute.
 

@@ -24,8 +24,11 @@ async def main():
         await pg.locator("[data-x=lights]").click();n=await pg.locator(".sheet .row").count();ok(f"liste over tændt lys ({n})",n>=3)
         await pg.locator(".sheet [data-a=off]").click();ok("sluk alt",await ev("()=>!Object.entries(c.h.states).some(([k,s])=>k.startsWith('light.')&&s.state==='on')"))
         await pg.locator(".sheet [data-a=back]").click()
+        # stikkontakt spørger, før den slukkes
+        await ev("()=>v.enter('kontor')");await pg.locator(".sheet .row[data-e='switch.printer'] .sw").click();ok("stikkontakt spørger først",await ev("()=>c.h.states['switch.printer'].state==='on'") and await pg.locator("[data-y]").count()==1)
+        await pg.locator("[data-n]").click();await pg.locator(".sheet [data-a=back]").click()
         # editor
-        await pg.locator("[data-x=edit]").click();await pg.wait_for_timeout(300)
+        await pg.locator("[data-x=edit]").click();await pg.wait_for_timeout(500)
         P="v.ed.plan.floors[0]"
         s=await ev("()=>{const b=v.ed.svg.getBoundingClientRect();return {x:b.x+v.ed.ox,y:b.y+v.ed.oy,s:v.ed.s}}")
         X=lambda x:s["x"]+x*s["s"];Y=lambda y:s["y"]+y*s["s"]
@@ -42,7 +45,7 @@ async def main():
         await pg.locator(".ed [data-a=ok]").click();await pg.locator("[data-t=window]").click();n0=await ev(f"()=>{P}.openings.length")
         await pg.mouse.click(X(8.2),Y(6.6));ok("nyt vindue på væggen",await ev(f"()=>{P}.openings.length")==n0+1)
         await pg.locator(".ed [data-a=del]").click();ok("slet",await ev(f"()=>{P}.openings.length")==n0)
-        await pg.locator("[data-t=thing]").click();await pg.locator("[data-k=lamp]").click();await pg.locator(".insp select").select_option("light.sove")
+        await pg.locator("[data-t=thing]").click();await pg.locator("[data-tab=fur]").click();await pg.locator("[data-k=lamp]").click();await pg.locator(".insp select").select_option("light.sove")
         ok("ny lampe med enhed",await ev(f"()=>{P}.items.at(-1).entity==='light.sove'"))
         await pg.screenshot(path="/tmp/insp.png")
         await pg.locator(".ed [data-a=undo]").click();ok("fortryd",await ev(f"()=>!{P}.items.at(-1).entity"))
@@ -51,7 +54,7 @@ async def main():
         ok("altan er udendørs",await ev(f"()=>{P}.rooms.at(-1).outdoor===true"))
         await pg.locator(".ed [data-a=ok]").click();await pg.locator("[data-t=more]").click();await pg.wait_for_timeout(100);await pg.screenshot(path="/tmp/more.png")
         await pg.locator(".ft [data-a=ok]").click();await pg.locator(".ed [data-a=save]").click();await pg.wait_for_timeout(500)
-        ok("gemt og tilbage i 3D",await ev("()=>!v.ed&&window.saved.floors[0].rooms.length===6&&!!v.sc"))
+        ok("gemt og tilbage i 3D",await ev("()=>!v.ed&&v.plan.floors[0].rooms.length===6&&!!v.sc"))
         ok("navne bliver ikke til HTML",await ev("()=>!v.shadowRoot.querySelector('.labels b b')&&[...v.shadowRoot.querySelectorAll('.lb')].some(e=>e.textContent.includes('<b>Altan'))"))
         print("fejl i siden:",errs)
         await b.close()

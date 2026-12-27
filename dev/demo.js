@@ -44,6 +44,27 @@ function base(lang = "da") {
   states["sun.sun"] = { state: "below_horizon", attributes: { elevation: -20, azimuth: 300 } }; states["weather.hjem"] = { state: "snowy", attributes: { temperature: -1, temperature_unit: "°C", friendly_name: "Vejret" } };
   return { demo: true, states, entities, areas, floors, devices: {}, language: lang, locale: { language: lang }, user: { is_admin: true } };
 }
+const cp = (o) => JSON.parse(JSON.stringify(o));
+export function demoHomes(view, plan, lang) {
+  const drawn = (p) => p.floors.some((f) => f.rooms.length || f.items.length), blank = () => ({ id: "main", name: "RoomMate", sidebar: false, plan: { v: 1, name: "", season: "auto", floors: [] }, previous: null });
+  let n = 0, trash = [], L = [{ ...blank(), name: lang === "en" ? "Demo home" : "Demohuset", plan }]; view.homeId = "main";
+  const push = () => { const h = L.find((q) => q.id === view.homeId) || L[0]; view.homeId = h.id; view.trash = trash.map((q) => q.name); view.homes = L.map((q) => ({ ...q, previous: !!q.previous })); if (!view.ed) view.plan = cp(h.plan); };
+  view.go = (id) => { view.homeId = id; view.floor = null; view.room = null; push(); };
+  view.api = async (what, d) => {
+    const h = L.find((q) => q.id === view.homeId); let r;
+    if (what === "get") return { plan: cp(h.plan) };
+    if (what === "site") return { buildings: [{ w: 8.4, d: 9.9, up: 20, area: 81, levels: 2, year: "1978", name: null, dist: 0, poly: [[-4.2, -4.95], [4.2, -4.95], [4.2, 4.95], [-4.2, 4.95]] }] };
+    if (what === "save") { if (d.backup && drawn(h.plan)) h.previous = h.plan; h.plan = cp(d.plan); }
+    if (what === "create") { r = "h" + ++n; L.push({ ...blank(), id: r, name: d.name }); }
+    if (what === "update") Object.assign(h, d);
+    if (what === "restore") [h.plan, h.previous] = [h.previous, drawn(h.plan) ? h.plan : null];
+    if (what === "delete") { if (drawn(h.plan)) trash = [h]; L = L.filter((q) => q !== h); }
+    if (what === "reset") { trash = L.filter((q) => drawn(q.plan)); L = []; }
+    if (what === "undelete") { if (L.length === 1 && !drawn(L[0].plan)) L = []; L.push(...trash); view.homeId = trash[0].id; trash = []; }
+    if (!L.length) L = [blank()]; push(); return { home: r };
+  };
+  push();
+}
 // Lader som om, enhederne svarer
 export function wire(view, h) {
   const set = (e, state, at = {}) => { h = { ...h, states: { ...h.states, [e]: { ...h.states[e], state: state ?? h.states[e].state, attributes: { ...h.states[e].attributes, ...at } } } }; push(); };

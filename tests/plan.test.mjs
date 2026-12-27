@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wallLines, wallPieces, buildFromAreas, seasonFor, easter, footprint, SIZE, nearestWall, placeOnWall, onWall } from "../src/plan.js";
+import { wallLines, wallPieces, buildFromAreas, seasonFor, easter, footprint, SIZE, nearestWall, placeOnWall, onWall, bounds, furnish, placeDevice } from "../src/plan.js";
 
 const room = (id, x, y, w, d, o) => ({ id, name: id, x, y, w, d, ...o });
 const floor = (rooms, openings = []) => ({ rooms, openings, items: [] });
@@ -25,8 +25,8 @@ test("et hus fra områder: ingen huller, ingen overlap, og alle rum kan nås", (
   const f = p.floors[0], R = f.rooms.filter((r) => !r.outdoor);
   assert.equal(f.rooms.length, 7);
   for (const a of f.rooms) for (const b of f.rooms) if (a !== b) assert.ok(Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) < 0.02 || Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y) < 0.02, `${a.name}/${b.name}`);
-  const inner = f.openings.filter((o) => o.type === "door" && !o.entity); assert.equal(inner.length, R.length - 1);
-  const L = wallLines(f); for (const o of f.openings) assert.ok(L.some((w) => onWall(w, o)));
+  const L = wallLines(f), out = (o) => L.some((w) => w.ext && onWall(w, o)), doors = f.openings.filter((o) => o.type === "door");
+  assert.equal(doors.filter((o) => !out(o)).length, R.length - 1); assert.equal(doors.filter(out).length, 1, "én hoveddør, selv uden dørsensor"); for (const o of f.openings) assert.ok(L.some((w) => onWall(w, o)));
   for (const i of f.items) { const [w, d] = footprint(i); assert.ok(f.rooms.some((r) => i.x - w / 2 >= r.x - 0.01 && i.x + w / 2 <= r.x + r.w + 0.01 && i.y - d / 2 >= r.y - 0.01 && i.y + d / 2 <= r.y + r.d + 0.01), i.kind); }
   assert.equal(f.items.filter((i) => i.kind === "lamp").length, 7);
   assert.ok(f.items.some((i) => i.entity === "media_player.tv")); assert.ok(f.items.some((i) => i.entity === "vacuum.v"));
@@ -55,4 +55,30 @@ test("alle tekster findes på dansk og engelsk, og alle brugte nøgler findes", 
 test("engelske områder genkendes", async () => {
   const { roomKind } = await import("../src/plan.js");
   for (const [n, k] of [["Living room", "living"], ["Kitchen", "kitchen"], ["Bathroom", "bath"], ["Bedroom", "bed"], ["Office", "office"], ["Hallway", "hall"], ["Garden", "outdoor"], ["Kids room", "kid"]]) assert.equal(roomKind(n).kind, k, n);
+});
+test("finder rum på en plantegning med døre, tekst og møbler", async () => {
+  const { findRooms } = await import("../src/detect.js"); const k = 40, w = 11 * k, h = 9 * k, g = new Uint8Array(w * h).fill(250);
+  const bar = (x, y, bw, bh, v = 20) => { for (let j = Math.round(y * k); j < (y + bh) * k; j++) for (let i = Math.round(x * k); i < (x + bw) * k; i++) g[j * w + i] = v; };
+  // hus 9 x 7 m fra (1,1): væg ved y=4 og ved x=5 i toppen, med dørhuller på 0,9 m
+  bar(1, 1, 9, 0.2); bar(1, 7.8, 9, 0.2); bar(1, 1, 0.2, 7); bar(9.8, 1, 0.2, 7); bar(1, 4, 9, 0.12); bar(5, 1, 0.12, 3);
+  bar(2, 4, 0.9, 0.12, 250); bar(7, 4, 0.9, 0.12, 250); bar(5, 2, 0.12, 0.9, 250); bar(4, 7.8, 0.9, 0.2, 250); // dørhuller
+  bar(2.5, 2.4, 0.5, 0.05); bar(6.5, 6, 0.6, 0.4); // tekst og et møbel
+  const r = findRooms(g, w, h, k); assert.equal(r.length, 3, JSON.stringify(r));
+  const near = (a, b) => Math.abs(a - b) < 0.3; const big = r.find((q) => q.w > 7); assert.ok(near(big.y, 4) && near(big.d, 4), JSON.stringify(big));
+  const [a, b] = r.filter((q) => q !== big).sort((p, q) => p.x - q.x); assert.ok(near(a.x + a.w, 5) && a.x + a.w === b.x && a.y + a.d === big.y);
+  assert.equal(findRooms(new Uint8Array(200 * 200).fill(255), 200, 200, 40).length, 0);
+});
+test("kendte ydre mål bruges", () => {
+  const f = buildFromAreas([{ name: "x", areas: [area("Stue"), area("Køkken"), area("Bad")] }], "", { w: 8.4, d: 5.2 }).floors[0], b = bounds(f);
+  assert.ok(Math.abs(b.x1 - b.x0 - 8.4) < 0.02 && Math.abs(b.y1 - b.y0 - 5.2) < 0.02);
+});
+test("enheder sættes ind med ét tryk", () => {
+  const f = { rooms: [{ ...room("s", 0, 0, 5, 4), kind: "living" }], openings: [], items: [] }, r = f.rooms[0];
+  furnish(f, r); const n = f.items.length; assert.ok(n > 4);
+  placeDevice(f, r, "tv", "media_player.tv"); assert.equal(f.items.length, n, "det TV, der står der, får enheden"); assert.ok(f.items.some((i) => i.kind === "tv" && i.entity));
+  for (const i of [1, 2, 3]) placeDevice(f, r, "lamp", "light.l" + i);
+  const L = f.items.filter((i) => i.kind === "lamp"); for (const a of L) for (const b of L) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.3);
+  const w = placeDevice(f, r, "window", "binary_sensor.v"), d = placeDevice(f, r, "door", "binary_sensor.d"); assert.ok(w.entity && d.entity && wallLines(f).some((q) => onWall(q, d)));
+  f.openings.push({ id: "z", type: "window", ...placeOnWall(nearestWall(f, 0, 2), 0.6) }); const k = f.openings.length;
+  placeDevice(f, r, "window", "binary_sensor.v2"); assert.equal(f.openings.length, k, "et vindue uden sensor får den");
 });

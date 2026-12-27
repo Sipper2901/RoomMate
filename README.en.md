@@ -33,11 +33,17 @@
 
 🌡️ **Overview.** Open doors and windows show on the home, and the thermometer colours rooms by temperature.
 
-✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and add doors, windows and about 40 kinds of furniture and devices. A photo of your floor plan can be used as a guide.
+✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. All your devices are in a list, and *Add them all* puts them in the right rooms.
+
+📐 **Use your floor plan.** Import a picture of it and tap *Find the rooms*. Get your home back out as a RoomMate file or as an ordinary floor plan with measurements.
+
+🧭 **Size and direction.** RoomMate can look up the building on an open map, so the home gets the right outer size and the sun comes from the right side.
+
+🏘️ **More homes.** Make another one for the summer house or for trying things out, and give it its own item in the sidebar.
 
 🎄 **Seasons and weather.** Day and night follow the sun, and snow and rain follow your weather service. The home is decorated for Christmas, New Year, Easter and Halloween. Decorations can be turned off.
 
-🍽️ **MenuMate.** If you use [MenuMate](https://github.com/Sipper2901/MenuMate), tonight's dinner is shown at the top.
+🍽️ **MenuMate.** If you use [MenuMate](https://github.com/Sipper2901/MenuMate), tonight's dinner is shown at the top. They are two separate projects, and RoomMate works fine without it.
 
 🇬🇧 🇩🇰 **English and Danish.** RoomMate follows the language of your Home Assistant. Other languages get English.
 
@@ -70,20 +76,28 @@ It works best when your devices belong to areas, and the areas to floors, in Hom
 type: custom:roommate-card
 floor: Ground floor   # optional: start on this floor
 height: 500           # optional: height in pixels
+home: Summer house    # optional: always show this home
 ```
 
 In a view of the type *Panel* the card fills the screen.
 
+## Start over, save and delete
+
+Tap **⋯** at the top right. Here you can switch homes, start over, import a plan or floor plan, download the home as a file, and delete it. The latest home can be restored if you change your mind.
+
 ## Good to know
 
 - Only administrators can change the home. Everyone at home can view it and control devices.
-- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home.
-- Anyone who can sign in to your Home Assistant can read the plan and any floor plan photo in it.
-- Locks and garage doors open Home Assistant's own dialog, so a stray tap doesn't unlock anything.
+- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you tap *Search* under *Get the home's size and direction*. Then the coordinates of the place are sent to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
+- Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
+- A RoomMate file holds room names, devices and any floor plan photo. Think about who you share it with.
+- Locks and garage doors open Home Assistant's own dialog, so a stray tap doesn't unlock anything. A smart plug asks before it is turned off.
 
 ## Limitations
 
 - Rooms are rectangles. Make an L-shaped room from two rooms with an *Opening* between them.
+- *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting. PDF can't be read, but a screenshot can.
 - Walls are cut away so you can see in. There is no roof.
 - The robot vacuum moves around the room while cleaning, but not along its real route.
 

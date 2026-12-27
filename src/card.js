@@ -6,22 +6,36 @@ class Base extends HTMLElement {
   set hass(h) { this._hass = h; if (this.view) this.view.hass = h; else this.start(); }
   get hass() { return this._hass; }
   connectedCallback() { this.start(); }
-  disconnectedCallback() { this.unsub?.then((u) => u()).catch(() => {}); this.unsub = null; }
+  disconnectedCallback() { clearTimeout(this.again); this.unsub?.then((u) => u()).catch(() => {}); this.unsub = null; }
   async start() {
     if (!this._hass || !this.isConnected) return;
     if (!this.view && !this.loading) {
       this.loading = true;
       try { await load(); } catch (e) { this.textContent = "RoomMate: " + (e?.message || e); this.loading = false; return; }
       const v = document.createElement("roommate-view"); v.config = this._config; v.canEdit = !!this._hass.user?.is_admin;
-      v.save = (plan) => this._hass.callWS({ type: "roommate/plan/save", plan }); v.hass = this._hass; v.style.height = "100%";
-      this.box().replaceChildren(v); this.view = v; this.loading = false;
+      v.api = (what, data) => this._hass.callWS({ type: `roommate/homes/${what}`, ...(["save", "get", "update", "delete", "restore"].includes(what) && { home: v.homeId }), ...data });
+      v.go = (id) => { this.want = id; try { localStorage.setItem("roommate-home", id); } catch { /* ingen lagerplads */ } this.push(); };
+      v.hass = this._hass; v.style.height = "100%"; this.box().replaceChildren(v); this.view = v; this.loading = false;
     }
-    if (this.view && !this.unsub && this.isConnected)
-      this.unsub = this._hass.connection.subscribeMessage((m) => { const s = JSON.stringify(m.plan); if (s !== this.seen && !this.view.ed) { this.seen = s; this.view.plan = m.plan; } }, { type: "roommate/plan/subscribe" });
+    if (this.view && !this.unsub && this.isConnected) {
+      const u = (this.unsub = this._hass.connection.subscribeMessage((m) => { this.data = m; this.push(); }, { type: "roommate/homes/subscribe" }));
+      // lige efter en genstart kan RoomMate mangle et øjeblik. Så prøves igen
+      u.catch(() => { if (this.unsub === u) { this.unsub = null; clearTimeout(this.again); this.again = setTimeout(() => this.start(), 3000); } });
+    }
+  }
+  fixed() { return this._config?.home || this.panel?.config?.home || null; }
+  push() { // vælg huset: det faste, det senest valgte eller det første
+    const v = this.view, L = this.data?.homes; if (!v || !L) return;
+    const fix = this.fixed(), by = (x) => L.find((h) => h.id === x) || L.find((h) => h.name.toLowerCase() === String(x).toLowerCase());
+    let last = this.want; if (!last) try { last = localStorage.getItem("roommate-home"); } catch { /* ingen lagerplads */ }
+    const h = fix ? by(fix) : (last && L.find((q) => q.id === last)) || L[0];
+    v.fixed = !!fix; v.missing = fix && !h ? String(fix) : null; v.trash = this.data.trash; const other = v.homeId !== h?.id; if (other && v.ed) return;
+    v.homeId = h?.id; const s = JSON.stringify([h?.plan, h?.previous, v.missing, this.data.trash.length]);
+    if (!v.ed && s !== this.seen) { this.seen = s; if (other) { v.floor = null; v.room = null; } v.homes = L; v.plan = h?.plan; } else v.homes = L;
   }
 }
 class Card extends Base {
-  setConfig(c) { this._config = c; if (this.view) this.view.config = c; }
+  setConfig(c) { this._config = c; if (this.view) { this.view.config = c; this.push(); } }
   static getStubConfig() { return {}; }
   getCardSize() { return 9; }
   getGridOptions() { return { columns: "full", rows: 8, min_rows: 5, min_columns: 6 }; }
@@ -32,10 +46,14 @@ class Card extends Base {
   }
 }
 class Panel extends Base {
+  get narrow() { return this._narrow; }
+  set narrow(v) { const was = this._narrow; this._narrow = v; if (this.view && !!was !== !!v) { const w = this.view; this.box().replaceChildren(w); } }
+  set hass(h) { super.hass = h; if (this.btn) this.btn.hass = h; }
+  get hass() { return super.hass; }
   box() {
     this.style.cssText = "display:flex;flex-direction:column;height:100dvh;background:#1b1816;padding-top:env(safe-area-inset-top,0px)";
     const d = document.createElement("div"); d.style.cssText = "flex:1;min-height:0;position:relative";
-    if (this.narrow || this._hass.dockedSidebar === "always_hidden") { const b = document.createElement("ha-menu-button"); b.hass = this._hass; b.narrow = this.narrow; b.style.cssText = "color:#f6efe3;height:48px"; this.replaceChildren(b, d); } else this.replaceChildren(d);
+    if (this._narrow || this._hass.dockedSidebar === "always_hidden") { const b = document.createElement("ha-menu-button"); b.hass = this._hass; b.narrow = this._narrow; this.btn = b; b.style.cssText = "color:#f6efe3;height:48px"; this.replaceChildren(b, d); } else this.replaceChildren(d);
     return d;
   }
 }

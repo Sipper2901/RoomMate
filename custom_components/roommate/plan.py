@@ -11,8 +11,19 @@ from .const import MAX_PLAN_BYTES
 EMPTY: dict[str, Any] = {"v": 1, "name": "", "season": "auto", "floors": []}
 
 
+PHOTO_REF = "#kept"
+TEXTS = ("name", "kind", "type", "area", "entity", "floor")
+
+
 class PlanError(ValueError):
     """Planen kan ikke bruges."""
+
+
+def _optional(obj: dict, numbers: tuple[str, ...], strings: tuple[str, ...]) -> None:
+    _numbers({k: v for k, v in obj.items() if k in numbers}, tuple(k for k in numbers if k in obj))
+    for key in strings:
+        if key in obj and not (isinstance(obj[key], str) and len(obj[key]) <= 255):
+            raise PlanError(f"{key} must be a text")
 
 
 def _numbers(obj: dict, keys: tuple[str, ...]) -> None:
@@ -46,16 +57,47 @@ def check_plan(plan: Any) -> dict[str, Any]:
                 if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
                     raise PlanError(f"{key} entry needs an id")
                 _numbers(entry, numbers)
+                _optional(
+                    entry, ("w", "d", "rot"), ("name", "kind", "type", "area", "entity", "floor")
+                )
+                if key != "rooms" and any(entry.get(k, 1) <= 0 for k in ("w", "d")):
+                    raise PlanError("size must be above zero")
+        for item in floor["items"]:
+            if not isinstance(item.get("kind"), str):
+                raise PlanError("item needs a kind")
+        for opening in floor["openings"]:
+            if opening.get("type") not in ("door", "window", "opening"):
+                raise PlanError("unknown opening")
+            if opening.get("dir") not in ("h", "v"):
+                raise PlanError("opening needs a direction")
         for room in floor["rooms"]:
             if not isinstance(room.get("name"), str) or room["w"] <= 0 or room["d"] <= 0:
                 raise PlanError("room needs a name and a size")
         photo = floor.get("photo")
         if photo is not None:
-            if not isinstance(photo, dict) or not str(photo.get("src", "")).startswith(
-                "data:image/"
-            ):
+            src = photo.get("src") if isinstance(photo, dict) else None
+            if not isinstance(src, str) or not src.startswith("data:image/"):
                 raise PlanError("photo must be an embedded picture")
             _numbers(photo, ("x", "y", "w", "ratio"))
+    _optional(plan, ("north",), ("season", "weather", "name"))
+    site = plan.get("site")
+    if site is not None:
+        if not isinstance(site, dict) or not isinstance(site.get("poly"), list):
+            raise PlanError("site needs an outline")
+        _numbers(site, ("w", "d"))
+        for point in site["poly"]:
+            if not isinstance(point, list) or len(point) != 2:
+                raise PlanError("outline needs points")
+            _numbers({"x": point[0], "y": point[1]}, ("x", "y"))
     if len(json.dumps(plan)) > MAX_PLAN_BYTES:
         raise PlanError("plan is too large")
     return plan
+
+
+def without_photos(plan: dict[str, Any]) -> dict[str, Any]:
+    """Fotos er store og ikke for alle, så de sendes kun til den, der redigerer."""
+    floors = [
+        {**f, "photo": {**f["photo"], "src": PHOTO_REF}} if f.get("photo") else f
+        for f in plan["floors"]
+    ]
+    return {**plan, "floors": floors}

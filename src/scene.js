@@ -124,10 +124,12 @@ export class HouseScene {
     this.taps();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host);
     this.loop = this.loop.bind(this);
+    // telefoner smider 3D-billedet væk, når appen ligger i baggrunden. Så tegnes der igen, når det er tilbage
+    this.gl.domElement.addEventListener("webglcontextrestored", () => { for (const f of this.floors) f.lm.tex.needsUpdate = true; this.gl.shadowMap.needsUpdate = true; this.touch(); });
   }
   start() { if (!this.raf) { this.last = 0; this.touch(); this.raf = requestAnimationFrame(this.loop); } }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
-  dispose() { this.stop(); this.ro.disconnect(); this.ctl.dispose(); this.clear(); this.gl.dispose(); this.gl.forceContextLoss?.(); this.gl.domElement.remove(); }
+  dispose() { this.stop(); this.ro.disconnect(); this.ctl.dispose(); this.clear(); this.sun.dispose(); if (this.pts) { this.pts.geometry.dispose(); this.pts.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss?.(); this.gl.domElement.remove(); }
   touch() { this.dirty = 2; }
   clear() {
     for (const f of this.floors) {
@@ -302,7 +304,7 @@ export class HouseScene {
       for (const v of f.vacs) v.on = s.cleaning(v.it);
       for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
       for (const m of f.rooms.values()) { const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : new THREE.Color(m.userData.base)); }
-      f.lm.draw(f.fl, lights);
+      const sig = JSON.stringify(lights); if (sig !== f.sig) { f.sig = sig; f.lm.draw(f.fl, lights); } // kun når lyset har ændret sig
     }
     this.heat = !!s.heat; this.applyEnv(); this.touch();
   }
@@ -436,7 +438,7 @@ export class HouseScene {
     for (const f of this.floors) {
       for (const d of f.doors) if (d.p && Math.abs(d.a - d.to) > 0.004) { d.a += (d.to - d.a) * Math.min(1, dt * 5); d.p.rotation.y = d.base + d.a; this.gl.shadowMap.needsUpdate = true; this.touch(); }
       if (f.bulbs && f.g.visible) this.twinkle(f, this.clock);
-      for (const v of f.vacs) if (v.on) this.drive(f, v, dt);
+      for (const v of f.vacs) if (v.on) this.drive(f, v, dt); else { const q = v.v.position, dx = v.it.x - q.x, dz = v.it.y - q.z, L = Math.hypot(dx, dz); if (L > 0.01) { const m = Math.min(1, (dt * 0.9) / L); q.x += dx * m; q.z += dz * m; this.gl.shadowMap.needsUpdate = true; this.touch(); } }
     }
     if (this.pts) this.moveParticles(this.clock);
   }

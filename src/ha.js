@@ -78,3 +78,16 @@ export function environment(hass, plan, now = new Date()) {
 }
 // 21,3° på dansk og 21.3° på engelsk
 export const deg = (hass, v) => `${v.toLocaleString(hass.locale?.language || hass.language || "en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°`;
+const isF = (hass) => /F/.test(hass.config?.unit_system?.temperature || "");
+export const heatScale = (hass) => (isF(hass) ? ["59°", "81°"] : ["15°", "27°"]);
+
+// Enheder i rummenes områder, som endnu ikke er sat ind i huset
+export function unplaced(hass, plan) {
+  const used = new Set(plan.floors.flatMap((f) => [...f.items, ...f.openings]).map((o) => o.entity).filter(Boolean)), out = [], seen = new Set();
+  plan.floors.forEach((f, fi) => f.rooms.forEach((r) => {
+    if (!r.area || seen.has(r.area)) return; seen.add(r.area);
+    const i = areaInfo(hass, r.area);
+    for (const [kind, e] of [...i.lights.map((x) => ["lamp", x]), ...i.windows.map((x) => ["window", x]), ...i.doors.map((x) => ["door", x]), ...i.things.map((x) => [x.kind, x.entity])]) if (!used.has(e) && !(r.hide || []).includes(e)) out.push({ kind, entity: e, room: r, fi });
+  }));
+  return out;
+}
