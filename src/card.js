@@ -11,7 +11,7 @@ class Base extends HTMLElement {
     if (!this._hass || !this.isConnected) return;
     if (!this.view && !this.loading) {
       this.loading = true;
-      try { await load(); } catch (e) { this.textContent = "RoomMate: " + (e?.message || e); this.loading = false; return; }
+      try { await load(); } catch (e) { this.textContent = "RoomMate: " + (e?.message || e); clearTimeout(this.again); this.again = setTimeout(() => { this.loading = false; this.start(); }, 5000); return; }
       const v = document.createElement("roommate-view"); v.config = this._config; v.canEdit = !!this._hass.user?.is_admin;
       v.api = (what, data) => this._hass.callWS({ type: `roommate/homes/${what}`, ...(["save", "get", "update", "delete", "restore"].includes(what) && { home: v.homeId }), ...data });
       v.go = (id) => { this.want = id; try { localStorage.setItem("roommate-home", id); } catch { /* ingen lagerplads */ } this.push(); };

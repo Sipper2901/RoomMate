@@ -89,23 +89,33 @@ with sync_playwright() as p:
     for name, data, rooms in (("forkert fil afvises", {"x": 1}, 10), ("fil indlæst", plan, 1)):
         with pg.expect_file_chooser() as fc:
             do("import")
+            pg.locator(".hello [data-y]").click()
         fc.value.set_files({"name": "p.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()})
         pg.wait_for_timeout(300)
         if rooms == 1:
-            pg.locator("[data-y]").click()
+            pg.screenshot(path="/tmp/imp1.png")
+            pg.locator(".hello [data-y='1']").click()
             pg.wait_for_timeout(400)
+            if pg.locator("[data-y]").count():
+                pg.locator("[data-y]").last.click()
+                pg.wait_for_timeout(400)
+        else:
+            pg.locator(".hello [data-n]").last.click()
         ok(name, pg.evaluate(ROOMS) == rooms)
     from pathlib import Path
 
     pg.evaluate("()=>{v._h.demo=false;const d=HTMLAnchorElement.prototype;d.click=function(){window.dl=this.download;fetch(this.href).then(r=>r.arrayBuffer()).then(b=>{window.dlb=[...new Uint8Array(b)]})}}")
     pg.evaluate("p=>{v.plan=p}", pg.evaluate("()=>v.homes[0].plan"))
     do("image")
+    pg.screenshot(path="/tmp/imp2.png")
+    pg.locator(".hello [data-k=png]").click()
     pg.wait_for_function("window.dlb", timeout=20000)
     img = bytes(pg.evaluate("()=>window.dlb"))
     Path("/tmp/plan.png").write_bytes(img)
     ok("hentet som billede: " + pg.evaluate("()=>window.dl"), img[:4] == b"\x89PNG")
     with pg.expect_file_chooser() as fc:
         do("import")
+        pg.locator(".hello [data-y]").click()
     fc.value.set_files(sys.argv[1] if len(sys.argv) > 1 else "/tmp/plan.png")
     pg.wait_for_timeout(900)
     ok("billede ligger under tegningen", pg.evaluate("()=>!!v.ed?.f.photo"))

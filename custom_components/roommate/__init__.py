@@ -19,7 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import address, building
+from . import address, ai, building
 from .const import (
     ADDRESS_TOKEN,
     ADDRESS_URL,
@@ -130,6 +130,8 @@ class RoomMate:
         async with self.site_lock:
             if question not in self.site_cache:
                 data = await self.fetch("POST", OVERPASS_URL, data={"data": question})
+                if len(self.site_cache) >= 50:
+                    self.site_cache.pop(next(iter(self.site_cache)))
                 self.site_cache[question] = building.buildings(data, lat, lon)
         return self.site_cache[question]
 
@@ -170,6 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_site)
         websocket_api.async_register_command(hass, ws_address)
         websocket_api.async_register_command(hass, ws_models)
+        websocket_api.async_register_command(hass, ws_ai)
         hass.http.register_view(ModelView())
         hass.http.register_view(UploadView())
         for command in COMMANDS:
@@ -335,6 +338,29 @@ async def ws_models(
         connection.send_error(msg["id"], "model", str(err))
         return
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommate/homes/ai",
+        vol.Required("entity"): vol.Match(r"^ai_task\.[a-z0-9_]+$"),
+        vol.Required("image"): str,
+        vol.Required("kinds"): vol.All([str], vol.Length(max=200)),
+        vol.Optional("language", default="en"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ai(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Lad den AI, brugeren har valgt, læse billedet af plantegningen."""
+    try:
+        plan = await ai.read(hass, msg["entity"], msg["image"], msg["kinds"], msg["language"])
+    except ai.AIError as err:
+        connection.send_error(msg["id"], "ai", str(err))
+        return
+    connection.send_result(msg["id"], {"plan": plan})
 
 
 def _command(name: str, schema: dict[Any, Any], action: Callable[[Homes, dict[str, Any]], Any]):

@@ -73,7 +73,8 @@ export function wallPieces(floor) {
       return { op, a: Math.max(w.a, m - op.w / 2), b: Math.min(w.b, m + op.w / 2) };
     }).sort((p, q) => p.a - q.a);
     let at = w.a - T / 2;
-    for (const { op, a, b } of ops) {
+    for (const { op, a: a0, b } of ops) {
+      const a = Math.max(a0, at); if (b <= a) continue; // to, der overlapper
       if (a > at) out.push({ ...w, a: at, b: a, h: WALL_H });
       if (op.type === "window") out.push({ ...w, a, b, h: SILL });
       at = Math.max(at, b);
@@ -268,6 +269,7 @@ export const footprint = (it) => {
 
 // Finder plads i et rum uden at stå oven i andre ting eller foran en dør
 export function placer(floor, r) {
+  const soft0 = floor.items.filter((i) => SOFT.has(i.kind) && !["rug", "roundrug"].includes(i.kind) && roomAt(floor, i.x, i.y) === r); // to ens små ting må ikke hænge samme sted
   const placed = floor.items.filter((i) => !SOFT.has(i.kind) && roomAt(floor, i.x, i.y) === r).map((i) => { const [w, d] = footprint(i); return { x: i.x, y: i.y, w, d }; });
   const clear = (x, y, w, d, soft) => {
     if (x - w / 2 < r.x || x + w / 2 > r.x + r.w || y - d / 2 < r.y || y + d / 2 > r.y + r.d) return false;
@@ -281,9 +283,10 @@ export function placer(floor, r) {
   const put = (kind, x, y, rot = 0, extra = {}, soft = false) => {
     const [w, d] = footprint({ kind, rot, ...extra });
     if (!clear(x, y, w, d, soft)) return null;
+    if (!soft && SOFT.has(kind) && soft0.some((i) => Math.hypot(i.x - x, i.y - y) < 0.4)) return null;
     const it = { id: uid("t"), kind, x: r2(x), y: r2(y), rot, ...extra };
     floor.items.push(it);
-    if (!soft) placed.push({ x, y, w, d });
+    if (SOFT.has(kind) && !["rug", "roundrug"].includes(kind)) soft0.push(it); else if (!soft) placed.push({ x, y, w, d });
     return it;
   };
   const M = 0.1;
@@ -342,7 +345,7 @@ export function furnish(floor, r, src = BARE) {
   for (const t of src.things) {
     if (t.kind === "tv" && r.kind === "living" && t === tv) continue;
     if (media.includes(t) && t.kind === "tv") wall("tv", undefined, { w: 1, entity: t.entity });
-    else wall(t.kind, undefined, { entity: t.entity }, [1, 0, 0.7, 0.35]);
+    else { const top = surface(floor, r, t.kind); if (top) floor.items.push({ id: uid("t"), kind: t.kind, ...top, entity: t.entity }); else wall(t.kind, undefined, { entity: t.entity }, [1, 0, 0.7, 0.35]); }
   }
 }
 function dining(put, x, y) {
@@ -381,7 +384,7 @@ export function placeDevice(floor, r, kind, entity) {
     openingsFor(floor, r, { doors: kind === "door" ? [entity] : [], windows: kind === "window" ? [entity] : [] }, false);
     return floor.openings[n] || null;
   }
-  const free = floor.items.find((i) => i.kind === kind && !i.entity && roomAt(floor, i.x, i.y) === r);
+  const free = floor.items.find((i) => (i.kind === kind || (kind === "lamp" && LAMPS.includes(i.kind))) && !i.entity && roomAt(floor, i.x, i.y) === r);
   if (free) { free.entity = entity; return free; }
   const { wall } = placer(floor, r);
   const top = surface(floor, r, kind); if (top) { const it = { id: uid("t"), kind, ...top, entity }; floor.items.push(it); return it; }
@@ -402,3 +405,21 @@ export function doorSpots(floor, n) {
   const [cx, cy] = d ? inner(d) : [r.x + r.w / 2, r.y + r.d / 2], h = !d || d.o.dir === "h", lim = (v, a, b) => Math.min(Math.max(v, a + 0.3), b - 0.3);
   return Array.from({ length: n }, (_, i) => { const s = (i % 4) * 0.46 - (Math.min(n, 4) - 1) * 0.23, b = Math.floor(i / 4) * 0.5; return { x: r2(lim(cx + (h ? s : -(d?.w.ext || 1) * b), r.x, r.x + r.w)), y: r2(lim(cy + (h ? -(d?.w.ext || 1) * b : s), r.y, r.y + r.d)) }; });
 }
+
+/* ---------- Ret mål ---------- */
+// Alt mellem a og b får længden len, og alt efter b flytter med. Så passer naborummene stadig sammen
+export function stretch(floor, axis, a, b, len) {
+  const L = b - a, by = len - L; if (!(L > 0.01) || !(len > 0.1) || Math.abs(by) < 0.001) return; const p = axis === "x" ? "x" : "y", s = axis === "x" ? "w" : "d", map = (v) => (v <= a ? v : v >= b ? v + by : a + ((v - a) * len) / L), n = (v) => +v.toFixed(3);
+  for (const r of floor.rooms) { const lo = map(r[p]), hi = map(r[p] + r[s]); r[p] = n(lo); r[s] = n(hi - lo); }
+  for (const o of [...floor.openings, ...floor.items]) o[p] = n(map(o[p]));
+}
+// Hele huset får nye ydre mål. Møbler og døre beholder deres størrelse, men flytter med
+export function resize(plan, w, d) {
+  const B = plan.floors.filter((f) => f.rooms.length).map(bounds); if (!B.length) return; const x0 = Math.min(...B.map((b) => b.x0)), y0 = Math.min(...B.map((b) => b.y0)), kx = w / (Math.max(...B.map((b) => b.x1)) - x0), ky = d / (Math.max(...B.map((b) => b.y1)) - y0); if (!(kx > 0) || !(ky > 0) || !Number.isFinite(kx * ky)) return; const n = (v) => +v.toFixed(3);
+  for (const f of plan.floors) {
+    for (const r of f.rooms) { r.x = n(x0 + (r.x - x0) * kx); r.y = n(y0 + (r.y - y0) * ky); r.w = n(r.w * kx); r.d = n(r.d * ky); }
+    for (const o of [...f.openings, ...f.items]) { o.x = n(x0 + (o.x - x0) * kx); o.y = n(y0 + (o.y - y0) * ky); }
+    if (f.photo) { const P = f.photo; P.x = n(x0 + (P.x - x0) * kx); P.y = n(y0 + (P.y - y0) * ky); P.ratio = (P.ratio * ky) / kx; P.w = n(P.w * kx); }
+  }
+}
+export const outer = (plan) => { const B = plan.floors.filter((f) => f.rooms.length).map(bounds); return B.length ? { w: Math.max(...B.map((b) => b.x1)) - Math.min(...B.map((b) => b.x0)), d: Math.max(...B.map((b) => b.y1)) - Math.min(...B.map((b) => b.y0)) } : null; };

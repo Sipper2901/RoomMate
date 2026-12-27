@@ -38,6 +38,7 @@ class Models:
         self._assets: tuple[float, Any] = (0, None)
         self._seen: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
+        self._fetching = asyncio.Lock()
 
     async def load(self) -> None:
         self.items = (await self._store.async_load() or {}).get("models", {})
@@ -145,6 +146,11 @@ class Models:
         return {"results": mixed, "errors": errors, "keys": self.keys}
 
     async def fetch(self, model_id: str) -> dict[str, Any]:
+        """Én ad gangen, så to tryk ikke henter og skriver den samme fil samtidig."""
+        async with self._fetching:
+            return await self._fetch(model_id)
+
+    async def _fetch(self, model_id: str) -> dict[str, Any]:
         """Hent en model og gem den. Er den her allerede, sker der ikke noget."""
         path = self.path(model_id)
         if model_id in self.items and await self.hass.async_add_executor_job(path.is_file):

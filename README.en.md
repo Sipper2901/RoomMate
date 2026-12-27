@@ -53,7 +53,11 @@
 
 📷 **See what your cameras cover.** Set angle and range, and drag the dot to turn the camera. The view stops at the walls, and every room shows how much of it is covered. Add planned cameras before you buy them.
 
-📐 **Use your floor plan.** Import a picture of it and tap *Find the rooms*. Get your home back out as a RoomMate file or as an ordinary floor plan with measurements.
+📐 **Use your floor plan.** Import a picture and tap *Find the rooms*. Choose what to bring in from a file, rub things out of the picture, and change sizes, names and furniture afterwards. Download your home again as a floor plan with measurements and furniture.
+
+🤖 **Let an AI read the plan.** Claude, ChatGPT, Gemini or a local AI can find rooms, names, sizes, doors, windows and furniture for you. It uses the AI you already have in Home Assistant.
+
+📱 **Fits the screen.** Phone, iPad in both directions, computer and wall panel each get their own layout. Make buttons and text larger or smaller on each screen under **⋯**.
 
 🧭 **Size and direction.** Enter a Danish address or use Home Assistant's own location, and the home gets the right outer size and the sun comes from the right side. With your own free BBR key you also get the build year and area (Denmark only).
 
@@ -113,6 +117,28 @@ Add the keys under **Settings → Devices & services → RoomMate → Configure*
 
 RoomMate contains no branded products. The models are made by users of those sites, and each has its own licence. You can see it, and who made the model, on the thing itself and under **⋯ → 3D models**. Some are for private use only, so check the licence before you share pictures of your home.
 
+## File types
+
+| | Can be read | Can be downloaded |
+|---|---|---|
+| **The whole home** | JSON from RoomMate | JSON |
+| **Floor plan** | JPG, PNG, WebP, GIF, BMP, SVG, and HEIC on iPhone and iPad | PNG, PDF (A4) and SVG |
+| **Your own 3D model** | GLB, up to 40 MB | – |
+
+PDF, Word and files from drawing programs can't be read. Take a screenshot of the plan instead.
+
+## Let an AI read the floor plan
+
+1. Add Anthropic (Claude), OpenAI (ChatGPT), Google Gemini, Ollama or another AI under **Settings → Devices & services**, and create an *AI Task* in it.
+2. Import the picture in RoomMate and tap **Let an AI read the plan**.
+3. Check sizes and names, and tap **Save**.
+
+Use a clear picture with one floor. A local AI must be able to see pictures and is often less precise than the big ones. With Claude, ChatGPT and Google, each reading may cost a little on your own account.
+
+## Change and delete
+
+Everything on the plan can be changed, also after an import. **Thing → On the plan** lists everything on the floor, to delete one by one or all at once. Tap a room to enter its width and depth, and the rest of the home follows. Under **More** you can enter the outer size of the home. The arrow at the top undoes.
+
 ## Build year and area from BBR (optional, Denmark)
 
 1. Create a user at [administration.datafordeler.dk](https://administration.datafordeler.dk) and make an IT system with an API key. It is free.
@@ -126,8 +152,9 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 ## Good to know
 
 - Only administrators can change the home. Everyone at home can view it and control devices.
-- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
+- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search or use an online AI. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
 - The warnings don't replace a real smoke alarm. They only show while RoomMate is open, so also set up a phone notification in Home Assistant.
+- If you ask an AI to read the floor plan, the picture is sent to the AI you pick. With Ollama it stays at home if it runs there. The picture sits briefly in your media folder and is deleted when the AI has answered.
 - Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
 - Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
 - A RoomMate file holds room names, devices and any floor plan photo. Think about who you share it with.
@@ -138,7 +165,7 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 ## Limitations
 
 - Rooms are rectangles. Make an L-shaped room from two rooms with an *Opening* between them.
-- *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting. PDF can't be read, but a screenshot can.
+- *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting.
 - Walls are cut away so you can see in. There is no roof.
 - Large 3D models can make the home slow on an older phone. Models over 40 MB are refused, and Draco-compressed files can't be read.
 - The robot vacuum moves around the room while cleaning, but not along its real route.

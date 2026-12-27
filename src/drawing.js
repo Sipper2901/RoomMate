@@ -1,18 +1,22 @@
 // En almindelig plantegning af huset som SVG, til at gemme, printe eller sende
-import { bounds, wallPieces, footprint } from "./plan.js";
+import { bounds, wallPieces, footprint, LAMPS } from "./plan.js";
 import { esc } from "./ui.js";
-export function drawing(plan, name, lang) {
+// top: billeder af møblerne set oppefra, ét pr. etage. Uden dem tegnes kasser
+export function drawing(plan, name, lang, top) {
   const S = 80, M = 60, n1 = (v) => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), out = []; let W = 0, y0 = M + 50; const up = 95; // plads til døre, der åbner ud
-  for (const f of plan.floors) {
-    if (!f.rooms.length) continue; const b = bounds(f), X = (v) => (M + (v - b.x0) * S).toFixed(1), Y = (v) => (y0 + up + (v - b.y0) * S).toFixed(1);
-    W = Math.max(W, (b.x1 - b.x0) * S + 2 * M); out.push(`<text x="${M}" y="${y0 + 8}" font-size="24" font-weight="700">${esc(f.name)}</text>`);
-    for (const r of f.rooms) out.push(`<rect x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * S}" height="${r.d * S}" fill="${r.outdoor ? "#eef3e6" : "#fff"}" ${r.outdoor ? 'stroke="#8a9a78" stroke-dasharray="8 6" stroke-width="2"' : ""}/>`);
-    for (const i of f.items) { const [w, d] = footprint(i); if (["lamp", "sensor", "plug", "vacuum"].includes(i.kind)) continue; out.push(`<rect x="${X(i.x - w / 2)}" y="${Y(i.y - d / 2)}" width="${w * S}" height="${d * S}" rx="5" fill="none" stroke="#b9b9b9" stroke-width="1.5"/>`); }
+  // etagerne ligger side om side, hvis det passer bedre på et ark, ellers under hinanden
+  const B = plan.floors.filter((f) => f.rooms.length).map(bounds), side = B.length > 1 && B.reduce((a, b) => a + b.x1 - b.x0 + 1, 0) < 2 * Math.max(...B.map((b) => b.y1 - b.y0 + 1.5)); let left = M, low = 0;
+  for (const [fi, f] of plan.floors.entries()) {
+    if (!f.rooms.length) continue; const b = bounds(f), X = (v) => (left + (v - b.x0) * S).toFixed(1), Y = (v) => (y0 + up + (v - b.y0) * S).toFixed(1);
+    W = Math.max(W, left + (b.x1 - b.x0) * S + M); out.push(`<text x="${left}" y="${y0 + 8}" font-size="24" font-weight="700">${esc(f.name)}<tspan font-size="16" font-weight="400" dx="12">${n1(f.rooms.reduce((a, r) => a + (r.outdoor ? 0 : r.w * r.d), 0))} m²</tspan></text>`);
+    for (const r of f.rooms) out.push(`<rect x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * S}" height="${r.d * S}" fill="${r.outdoor ? "#eef3e6" : { bath: "#eef3f4", kitchen: "#faf6ee" }[r.kind] || "#fbf8f2"}" ${r.outdoor ? 'stroke="#8a9a78" stroke-dasharray="8 6" stroke-width="2"' : ""}/>`);
+    const T = top?.[fi]; if (T) out.push(`<image filter="url(#e)" href="${T.url}" x="${X(T.x)}" y="${Y(T.y)}" width="${T.w * S}" height="${T.h * S}"/>`); else for (const i of f.items) { const [w, d] = footprint(i); if ([...LAMPS, "sensor", "plug", "vacuum", "camera"].includes(i.kind)) continue; out.push(`<rect x="${X(i.x - w / 2)}" y="${Y(i.y - d / 2)}" width="${w * S}" height="${d * S}" rx="5" fill="none" stroke="#b9b9b9" stroke-width="1.5"/>`); }
     for (const p of wallPieces(f)) { const h = p.o === "h", t = p.ext ? 14 : 9, L = (p.b - p.a) * S, thin = p.h < 1; const at = h ? `x="${X(p.a)}" y="${(+Y(p.c) - t / 2).toFixed(1)}" width="${L}" height="${t}"` : `x="${(+X(p.c) - t / 2).toFixed(1)}" y="${Y(p.a)}" width="${t}" height="${L}"`; out.push(`<rect ${at} fill="${thin ? "#fff" : "#222"}" ${thin ? 'stroke="#222" stroke-width="2"' : ""}/>`); }
     for (const o of f.openings) if (o.type === "door") { const h = o.dir === "h", w = o.w * S, a = o.w / 2; out.push(`<path d="${h ? `M${X(o.x - a)} ${Y(o.y)}V${Y(o.y - o.w)}A${w} ${w} 0 0 1 ${X(o.x + a)} ${Y(o.y)}` : `M${X(o.x)} ${Y(o.y + a)}H${X(o.x - o.w)}A${w} ${w} 0 0 1 ${X(o.x)} ${Y(o.y - a)}`}" fill="none" stroke="#222" stroke-width="2"/>`); }
-    for (const r of f.rooms) { const x = X(r.x + r.w / 2), y = +Y(r.y + r.d / 2), fs = Math.max(11, Math.min(20, (r.w * S) / (r.name.length * 0.6 + 1))); const halo = 'text-anchor="middle" stroke="#fff" stroke-width="5" paint-order="stroke" stroke-linejoin="round"'; out.push(`<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" ${halo}>${esc(r.name)}</text><text x="${x}" y="${y + 19}" font-size="14" ${halo}>${n1(r.w * r.d)} m² (${n1(r.w)} × ${n1(r.d)})</text>`); }
-    y0 += (b.y1 - b.y0) * S + up + 90;
+    for (const i of f.items) if (LAMPS.includes(i.kind)) { const x = +X(i.x), y = +Y(i.y), q = 6.4; out.push(`<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#222" stroke-width="1.5"/><path d="M${x - q} ${y - q}L${x + q} ${y + q}M${x + q} ${y - q}L${x - q} ${y + q}" stroke="#222" stroke-width="1.5"/>`); }
+    for (const r of f.rooms) { const low = f.items.some((i) => LAMPS.includes(i.kind) && Math.abs(i.x - r.x - r.w / 2) < 0.9 && Math.abs(i.y - r.y - r.d / 2) < 0.35) && r.d > 1.6 ? 0.5 : 0; const x = X(r.x + r.w / 2), y = +Y(r.y + r.d / 2 + low), fs = Math.max(11, Math.min(20, (r.w * S) / (r.name.length * 0.6 + 1))); const halo = 'text-anchor="middle" stroke="#fff" stroke-width="5" paint-order="stroke" stroke-linejoin="round"'; out.push(`<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" ${halo}>${esc(r.name)}</text><text x="${x}" y="${y + 19}" font-size="14" ${halo}>${n1(r.w * r.d)} m² (${n1(r.w)} × ${n1(r.d)})</text>`); }
+    const end = y0 + (b.y1 - b.y0) * S + up + 90; if (side) { left += Math.max((b.x1 - b.x0) * S, 300) + 130; low = Math.max(low, end); } else y0 = low = end;
   }
-  W = Math.ceil(Math.max(W, 420)); const H = Math.ceil(y0 + 5);
-  return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif" fill="#222"><rect width="100%" height="100%" fill="#fff"/><text x="${M}" y="${M}" font-size="32" font-weight="700">${esc(name)}</text>${out.join("")}</svg>` };
+  W = Math.ceil(Math.max(W, 420)); const H = Math.ceil(Math.max(low, y0) + 5);
+  return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif" fill="#222"><filter id="e" x="0" y="0" width="1" height="1"><feMorphology in="SourceAlpha" operator="dilate" radius="0.7" result="a"/><feFlood flood-color="#857d72"/><feComposite in2="a" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><rect width="100%" height="100%" fill="#fff"/><text x="${M}" y="${M}" font-size="32" font-weight="700">${esc(name)}</text>${out.join("")}</svg>` };
 }

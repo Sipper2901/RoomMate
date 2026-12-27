@@ -44,8 +44,10 @@ def check_plan(plan: Any) -> dict[str, Any]:
     if not isinstance(floors, list) or len(floors) > 20:
         raise PlanError("floors must be a list")
     for floor in floors:
-        if not isinstance(floor, dict) or not isinstance(floor.get("name"), str):
-            raise PlanError("floor needs a name")
+        if not isinstance(floor, dict) or not all(
+            isinstance(floor.get(k), str) and len(floor[k]) <= 255 for k in ("id", "name")
+        ):
+            raise PlanError("floor needs an id and a name")
         for key, numbers in (
             ("rooms", ("x", "y", "w", "d")),
             ("openings", ("x", "y", "w")),
@@ -103,6 +105,11 @@ def check_plan(plan: Any) -> dict[str, Any]:
         if not isinstance(site, dict) or not isinstance(site.get("poly"), list):
             raise PlanError("site needs an outline")
         _numbers(site, ("w", "d"))
+        for key in ("year", "living"):
+            if key in site:
+                value = site[key]
+                if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 100000:
+                    raise PlanError(f"{key} must be a whole number")
         for point in site["poly"]:
             if not isinstance(point, list) or len(point) != 2:
                 raise PlanError("outline needs points")

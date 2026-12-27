@@ -1,3 +1,11 @@
+// Naborum deler væg: kanter tæt på hinanden samles på én linje
+export function snapEdges(out, near) {
+  for (const [a, b] of [["x0", "x1"], ["y0", "y1"]]) {
+    const e = out.flatMap((r) => [[r, a], [r, b]]).sort((p, s) => p[0][p[1]] - s[0][s[1]]); let i = 0;
+    while (i < e.length) { let j = i + 1; const s = e[i][0][e[i][1]]; while (j < e.length && e[j][0][e[j][1]] - s < near) j++; const m = e.slice(i, j).reduce((t, [r, k]) => t + r[k], 0) / (j - i); for (const [r, k] of e.slice(i, j)) r[k] = Math.round(m * 20) / 20; i = j; }
+  }
+  return out;
+}
 // Finder rum på et billede af en plantegning. Ren regnekode, der kører i browseren: billedet sendes ingen steder hen.
 // gray: lysstyrke 0-255 pr. pixel, ppm: pixels pr. meter
 export function findRooms(gray, w, h, ppm) {
@@ -6,6 +14,8 @@ export function findRooms(gray, w, h, ppm) {
   let sum = 0, sb = 0, nb = 0, best = -1, th = 128; // Otsu: den bedste grænse mellem streg og papir
   for (let i = 0; i < 256; i++) sum += i * hist[i];
   for (let i = 0; i < 256; i++) { nb += hist[i]; if (!nb || nb === n) continue; sb += i * hist[i]; const d = sb / nb - (sum - sb) / (n - nb), v = nb * (n - nb) * d * d; if (v > best) { best = v; th = i; } }
+  let ink = 0; for (let i = 0; i <= 80; i++) ink += hist[i];
+  if (th > 80 && ink > n * 0.025 && ink < n * 0.35) th = 80; // sorte vægge: så er farvede møbler ikke vægge
   let dark = 0; for (let i = 0; i <= th; i++) dark += hist[i];
   const inv = dark > n / 2, wall = new Uint8Array(n); // hvide streger på mørkt papir vendes om
   for (let i = 0; i < n; i++) wall[i] = gray[i] <= th !== inv ? 1 : 0;
@@ -41,10 +51,8 @@ export function findRooms(gray, w, h, ppm) {
     const r = { x0: edge(X[l], A[l], 0.012) / ppm, x1: (edge(X[l], A[l], 0.988) + 1) / ppm, y0: edge(Y[l], A[l], 0.012) / ppm, y1: (edge(Y[l], A[l], 0.988) + 1) / ppm };
     if (r.x1 - r.x0 > 0.8 && r.y1 - r.y0 > 0.8) out.push(r);
   }
-  // naborum deler væg: kanter tæt på hinanden samles på én linje
-  for (const [a, b] of [["x0", "x1"], ["y0", "y1"]]) {
-    const e = out.flatMap((r) => [[r, a], [r, b]]).sort((p, s) => p[0][p[1]] - s[0][s[1]]); let i = 0;
-    while (i < e.length) { let j = i + 1; const s = e[i][0][e[i][1]]; while (j < e.length && e[j][0][e[j][1]] - s < 0.4) j++; const m = e.slice(i, j).reduce((t, [r, k]) => t + r[k], 0) / (j - i); for (const [r, k] of e.slice(i, j)) r[k] = Math.round(m * 20) / 20; i = j; }
-  }
-  return out.filter((r) => r.x1 - r.x0 > 0.7 && r.y1 - r.y0 > 0.7).map((r) => ({ x: r.x0, y: r.y0, w: +(r.x1 - r.x0).toFixed(2), d: +(r.y1 - r.y0).toFixed(2) })).sort((p, s) => p.y - s.y || p.x - s.x);
+  snapEdges(out, 0.4);
+  // et "rum", der mest består af andre rum, er bare husets omrids
+  const over = (r, q) => Math.max(0, Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0)) * Math.max(0, Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0)), size = (r) => (r.x1 - r.x0) * (r.y1 - r.y0);
+  return out.filter((r) => r.x1 - r.x0 > 0.7 && r.y1 - r.y0 > 0.7 && out.reduce((a, q) => a + (q !== r && size(q) < size(r) ? over(r, q) : 0), 0) < size(r) * 0.6).map((r) => ({ x: r.x0, y: r.y0, w: +(r.x1 - r.x0).toFixed(2), d: +(r.y1 - r.y0).toFixed(2) })).sort((p, s) => p.y - s.y || p.x - s.x);
 }

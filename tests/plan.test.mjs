@@ -111,3 +111,24 @@ test("afspilning finder den rigtige tilstand på et tidspunkt", async () => {
   const noon = sunAt(new Date(Date.UTC(2026, 5, 21, 11, 12)), 55.7, 12.5), night = sunAt(new Date(Date.UTC(2026, 11, 21, 23)), 55.7, 12.5); assert.ok(Math.abs(noon.elevation - 57.7) < 0.5 && Math.abs(noon.azimuth - 180) < 3, JSON.stringify(noon)); assert.ok(night.elevation < -50);
   const eve = sunAt(new Date(Date.UTC(2026, 5, 21, 18)), 55.7, 12.5); assert.ok(eve.azimuth > 270 && eve.azimuth < 320);
 });
+test("nye mål på et rum flytter naboerne med, så væggene stadig passer", async () => {
+  const { stretch, resize, outer } = await import("../src/plan.js"), f = { ...floor([room("a", 0, 0, 3, 3), room("b", 3, 0, 2, 3), room("c", 0, 3, 5, 2)], [{ id: "o", type: "door", dir: "v", x: 3, y: 1.5, w: 0.9 }]), items: [{ id: "i", kind: "sofa", x: 4, y: 1, w: 2, d: 0.9 }] };
+  stretch(f, "x", 0, 3, 4); assert.deepEqual(f.rooms.map((r) => [r.x, r.w]), [[0, 4], [4, 2], [0, 6]]); assert.equal(f.openings[0].x, 4); assert.equal(f.items[0].x, 5); assert.equal(f.items[0].w, 2);
+  const p = { floors: [f, { ...floor([room("d", 0, 0, 3, 5)]), photo: { x: 0, y: 0, w: 10, ratio: 1 } }] }; resize(p, 12, 10); assert.deepEqual(outer(p), { w: 12, d: 10 });
+  assert.equal(p.floors[1].rooms[0].w, 6); assert.equal(p.floors[1].photo.w, 20); assert.equal(p.floors[1].photo.w * p.floors[1].photo.ratio, 20); assert.equal(f.openings[0].w, 0.9);
+  stretch(f, "x", 0, 0, 4); stretch(f, "x", 0, 3, NaN); assert.equal(outer(p).w, 12);
+});
+test("overlappende døre giver ikke vægstykker baglæns", () => {
+  const o = (id, x) => ({ id, type: "door", dir: "h", x, y: 0, w: 1.2 }), f = floor([room("a", 0, 0, 5, 3)], [o("1", 2), o("2", 2.5)]);
+  for (const l of wallLines(f)) for (const p of wallPieces(f, l)) assert.ok(p.b > p.a, JSON.stringify(p));
+});
+test("AI'ens svar bliver til en etage i rigtige mål", async () => {
+  const { fromAI, readers } = await import("../src/ai.js"), photo = { x: 0, y: 0, w: 5, ratio: 0.5 };
+  const d = { rooms: [{ name: "Stue", x0: 100, y0: 100, x1: 503, y1: 900, width_m: "4,0" }, { name: "Køkken", x0: 497, y0: 100, x1: 900, y1: 905, width_m: 4 }, { name: "Terrasse", x0: 100, y0: 890, x1: 900, y1: 1000, outdoor: true }, { name: "fejl", x0: 1, x1: null }],
+    doors: [{ x: 500, y: 500 }, { x: 502, y: 505 }, { x: 20, y: 20 }], windows: [{ x: 300, y: 100 }, { x: 500, y: 300 }], openings: [], furniture: [{ kind: "sofa", x0: 110, y0: 110, x1: 320, y1: 220, back: "up" }, { kind: "bed", x0: 505, y0: 400, x1: 700, y1: 800, back: "left" }, { kind: "raket", x0: 1, y0: 1, x1: 99, y1: 99 }] };
+  const f = fromAI(d, photo), [a, b] = f.rooms; assert.equal(f.rooms.length, 3); assert.ok(f.scaled && Math.abs(f.w - 10) < 0.2, f.w); assert.equal(+(a.x + a.w).toFixed(2), b.x); assert.ok(Math.abs(a.w - 4) < 0.1); assert.equal(f.rooms[2].outdoor, true);
+  assert.deepEqual(f.openings.map((o) => o.type).sort(), ["door", "window"]); assert.deepEqual(f.items.map((i) => [i.kind, i.rot]), [["sofa", 0], ["bed", 90]]);
+  for (const i of f.items) { const [w, h] = footprint(i), r = f.rooms.find((q) => i.x > q.x && i.x < q.x + q.w && i.y > q.y && i.y < q.y + q.d); assert.ok(i.x - w / 2 >= r.x && i.x + w / 2 <= r.x + r.w && i.y - h / 2 >= r.y); }
+  assert.equal(fromAI({ rooms: [], doors: [], windows: [], openings: [], furniture: [] }, photo), null);
+  assert.deepEqual(readers({ states: { "ai_task.a": { attributes: { supported_features: 3 } }, "ai_task.b": { attributes: { supported_features: 1 } }, "light.a": { attributes: { supported_features: 3 } } } }), ["ai_task.a"]);
+});

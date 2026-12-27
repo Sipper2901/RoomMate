@@ -53,7 +53,11 @@
 
 📷 **Se, hvad kameraerne dækker.** Vælg vinkel og rækkevidde, og træk i prikken for at dreje. Synsfeltet stopper ved væggene, og hvert rum viser, hvor meget der er dækket. Sæt planlagte kameraer ind, før du køber dem.
 
-📐 **Brug din plantegning.** Indlæs et billede af plantegningen, og tryk *Find rummene*. Du kan hente huset igen som RoomMate-fil eller som en almindelig plantegning med mål.
+📐 **Brug din plantegning.** Indlæs et billede, og tryk *Find rummene*. Vælg selv, hvad der kommer med fra en fil, visk ting ud af billedet, og ret mål, navne og møbler bagefter. Du kan hente huset igen som plantegning med mål og møbler.
+
+🤖 **Lad en AI læse plantegningen.** Claude, ChatGPT, Gemini eller en lokal AI kan finde rum, navne, mål, døre, vinduer og møbler for dig. Den bruger den AI, du allerede har i Home Assistant.
+
+📱 **Passer til skærmen.** Mobil, iPad på begge leder, computer og vægskærm får hver sin opstilling. Knapper og tekst kan gøres større eller mindre på hver skærm under **⋯**.
 
 🧭 **Husets mål og retning.** Skriv en dansk adresse, eller brug Home Assistants egen placering, så får huset de rigtige ydre mål, og solen kommer fra den rigtige side. Med din egen gratis BBR-nøgle kommer byggeår og areal også med.
 
@@ -113,6 +117,28 @@ Nøglerne sættes ind under **Indstillinger → Enheder og tjenester → RoomMat
 
 RoomMate indeholder ingen mærkevarer. Modellerne er lavet af brugere på siderne, og hver model har sin egen licens. Den og navnet på ophavsmanden kan ses på tingen og under **⋯ → 3D-modeller**. Nogle er kun til privat brug, så tjek licensen, før du deler billeder af huset.
 
+## Filtyper
+
+| | Kan læses | Kan hentes |
+|---|---|---|
+| **Hele huset** | JSON fra RoomMate | JSON |
+| **Plantegning** | JPG, PNG, WebP, GIF, BMP, SVG og HEIC på iPhone og iPad | PNG, PDF (A4) og SVG |
+| **Egen 3D-model** | GLB, højst 40 MB | – |
+
+PDF, Word og filer fra tegneprogrammer kan ikke læses. Tag et skærmbillede af tegningen i stedet.
+
+## Lad en AI læse plantegningen
+
+1. Tilføj Anthropic (Claude), OpenAI (ChatGPT), Google Gemini, Ollama eller en anden AI under **Indstillinger → Enheder og tjenester**, og opret en *AI Task* i den.
+2. Indlæs billedet i RoomMate, og tryk **Lad en AI læse tegningen**.
+3. Tjek mål og navne, og tryk **Gem**.
+
+Brug et tydeligt billede med én etage. En lokal AI skal kunne se billeder og rammer tit mindre præcist end de store. Hos Claude, ChatGPT og Google kan hver læsning koste lidt på din egen konto.
+
+## Ret og slet
+
+Alt på tegningen kan rettes, også efter import. Under **Ting → På tegningen** står alle ting på etagen, og de kan slettes én ad gangen eller på én gang. Tryk på et rum for at skrive dets bredde og dybde, så flytter resten af huset med. Under **Mere** kan du skrive husets ydre mål. Pilen øverst fortryder.
+
 ## Byggeår og areal fra BBR (valgfrit)
 
 1. Opret en bruger på [administration.datafordeler.dk](https://administration.datafordeler.dk), og lav et IT-system med en API-nøgle. Det er gratis.
@@ -126,8 +152,9 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 ## Godt at vide
 
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
-- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
+- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger eller bruger en AI på nettet. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
 - Advarslerne erstatter ikke en rigtig røgalarm. De vises kun, mens RoomMate er åben, så lav også en besked til telefonen i Home Assistant.
+- Beder du en AI om at læse plantegningen, sendes billedet til den AI, du vælger. Med Ollama bliver det i hjemmet, hvis den kører der. Billedet ligger kort i din mediemappe og slettes igen, når AI'en har svaret.
 - Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
 - Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
 - En RoomMate-fil indeholder rumnavne, enheder og eventuelt fotoet af plantegningen. Tænk over, hvem du deler den med.
@@ -138,7 +165,7 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 ## Begrænsninger
 
 - Rum er rektangler. Et L-formet rum laves af to rum med en *Åbning* imellem.
-- *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til. PDF kan ikke læses, men et skærmbillede kan.
+- *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til.
 - Væggene er skåret over, så man kan se ind. Der er intet tag.
 - Store 3D-modeller kan gøre huset tungt på en ældre telefon. Modeller over 40 MB afvises, og Draco-komprimerede filer kan ikke læses.
 - Robotstøvsugeren kører rundt i rummet, når den gør rent, men det er ikke dens rigtige rute.

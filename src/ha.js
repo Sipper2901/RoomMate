@@ -36,9 +36,9 @@ export function areaInfo(hass, id) {
     let kind = null;
     if (d === "media_player") kind = a.device_class === "tv" || /\btv\b|fjernsyn|projektor|projector/.test(nm) ? "tv" : /soundbar/.test(nm) ? "soundbar" : /playstation|xbox|\bps[45]\b/.test(nm) ? "console" : "speaker";
     else if (d === "vacuum") kind = "vacuum"; else if (d === "camera") kind = "camera"; else if (d === "lawn_mower") kind = "mower"; else if (d === "fan") kind = /luftrens|purifier/.test(nm) ? "airpurifier" : "fan";
-    else if (d === "climate") kind = "radiator";
-    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /tørretumbler|dryer/.test(nm) ? "dryer" : /vaskemaskine|washer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|printer/.test(nm) ? "printer3d" : null;
-    if (!kind || info.things.some((t) => t.kind === kind && ["tv", "vacuum", "dishwasher", "washer", "printer3d"].includes(kind))) continue;
+    else if (d === "climate") kind = /varmepumpe|heat.?pump/.test(nm) ? "heatpump" : /klima|air.?con|\bac\b/.test(nm) ? "aircon" : "radiator";
+    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /tørretumbler|dryer/.test(nm) ? "dryer" : /vaskemaskine|washer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|creality|ender/.test(nm) ? "printer3d" : /printer/.test(nm) ? "printer" : null;
+    if (!kind || info.things.some((t) => t.kind === kind && ["tv", "vacuum", "mower", "dishwasher", "washer", "dryer", "printer", "printer3d"].includes(kind))) continue;
     seen.add(dev); info.things.push({ kind, entity: e });
   }
   if (!info.lights.length) { const g = list.find((e) => dom(e) === "light"); if (g) info.lights.push(g); }
@@ -51,7 +51,7 @@ export function lightState(hass, e) {
   const b = s.attributes.brightness;
   return { rgb: s.attributes.rgb_color || [255, 190, 112], i: b == null ? 0.9 : 0.3 + (0.7 * b) / 255 };
 }
-export const isOpen = (hass, e) => { const s = hass.states[e]?.state; return s === "on" || s === "open" || s === "opening" || s === "unlocked"; };
+export const isOpen = (hass, e) => { const s = hass.states[e]?.state; return s === "on" || s === "open" || s === "opening" || s === "closing" || s === "unlocked"; };
 export const isActive = (hass, e) => { const s = hass.states[e]?.state; return !!s && !["off", "idle", "standby", "paused", "docked", "closed", ...OFFLINE].includes(s); };
 export function roomTemp(hass, room) {
   if (!room.area) return null;
@@ -94,7 +94,7 @@ export function unplaced(hass, plan) {
 }
 
 const each = (plan) => plan.floors.flatMap((f) => f.rooms.map((r) => [f, r]));
-const inRoom = (r, o) => o.x >= r.x - 0.1 && o.x <= r.x + r.w + 0.1 && o.y >= r.y - 0.1 && o.y <= r.y + r.d + 0.1;
+const inRoom = (r, o) => o.x >= r.x && o.x < r.x + r.w && o.y >= r.y && o.y < r.y + r.d;
 // Røg, vand og gas, og døre og vinduer, der har stået åbne længe
 export function alarms(hass, plan, now) {
   const idx = areaIndex(hass), out = [], seen = new Set();

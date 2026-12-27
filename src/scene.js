@@ -135,7 +135,7 @@ export class HouseScene {
   touch() { this.dirty = 2; }
   clear() {
     for (const f of this.floors) {
-      f.g.traverse((o) => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
+      f.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
       f.lm.tex.dispose(); this.scene.remove(f.g);
     }
     this.floors = [];
@@ -403,7 +403,7 @@ export class HouseScene {
   decorate() {
     const { season, snow } = this.env;
     for (const f of this.floors) {
-      if (f.deco) { f.g.remove(f.deco); f.deco.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+      if (f.deco) { f.g.remove(f.deco); f.deco.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); o.material?.dispose(); }); }
       const D = (f.deco = new THREE.Group()); f.bulbs = null; f.g.add(D);
       const mesh = (parts) => { if (!parts.length) return; const m = new THREE.Mesh(mergeGeometries(parts), f.std({ vertexColors: true })); m.castShadow = true; D.add(m); };
       const ext = wallLines(f.fl).filter((w) => w.ext), parts = [];
@@ -439,7 +439,7 @@ export class HouseScene {
     const r = rs[0];
     let best = null;
     for (let x = r.x + 0.65; x <= r.x + r.w - 0.6; x += 0.3) for (let y = r.y + 0.65; y <= r.y + r.d - 0.6; y += 0.3) {
-      const free = Math.min(...f.fl.items.filter((i) => i.kind !== "rug" && i.kind !== "lamp").map((i) => Math.hypot(i.x - x, i.y - y) - Math.max(i.w || 0.5, 0.5) / 2), ...f.fl.openings.map((o) => Math.hypot(o.x - x, o.y - y)), 1.4);
+      const free = Math.min(...f.fl.items.filter((i) => !SOFT.has(i.kind)).map((i) => Math.hypot(i.x - x, i.y - y) - Math.max(i.w || 0.5, 0.5) / 2), ...f.fl.openings.map((o) => Math.hypot(o.x - x, o.y - y)), 1.4);
       const wall = Math.min(x - r.x, r.x + r.w - x) + Math.min(y - r.y, r.y + r.d - y);
       const score = Math.min(free, 1.1) * 3 - wall * 0.6;
       if (!best || score > best.s) best = { s: score, p: [x, y] };
@@ -483,6 +483,8 @@ export class HouseScene {
   /* ----- løkken: tegner kun, når noget har ændret sig ----- */
   loop(ms) {
     this.raf = requestAnimationFrame(this.loop);
+    const calm = !this.pts && !this.wave?.length && !this.anim && this.dirty <= 0 && !this.floors.some((f) => f.g.visible && ([...f.rooms.values()].some((m) => m.userData.alarm) || f.vacs.some((v) => v.on)));
+    if (calm && ms - this.last < 110) return; // kun lyskæden blinker: få billeder i sekundet sparer strøm
     const busy = this.pts || this.wave?.length || this.floors.some((f) => f.g.visible && ([...f.rooms.values()].some((m) => m.userData.alarm) || f.vacs.some((v) => v.on) || f.bulbs));
     if (busy && !this.anim && this.dirty <= 0 && ms - this.last < 32) return;
     const dt = Math.min(0.1, (ms - (this.last || ms)) / 1000); this.last = ms; this.clock += dt;
@@ -508,7 +510,8 @@ export class HouseScene {
   drive(f, v, dt) { // illustration: kører rundt i rummet, mens den gør rent. Det er ikke den rigtige rute.
     const r = roomAt(f.fl, v.it.x, v.it.y); if (!r) return;
     v.a ??= 0.7; const p = v.v.position, nx = p.x + Math.cos(v.a) * dt * 0.45, ny = p.z + Math.sin(v.a) * dt * 0.45;
-    const hit = nx < r.x + 0.3 || nx > r.x + r.w - 0.3 || ny < r.y + 0.3 || ny > r.y + r.d - 0.3 || f.fl.items.some((i) => !SOFT.has(i.kind) && i !== v.it && Math.hypot(i.x - nx, i.y - ny) < 0.55);
+    // står den ved væggen eller et møbel, må den gerne køre væk derfra
+    const hit = (nx < r.x + 0.3 && nx < p.x) || (nx > r.x + r.w - 0.3 && nx > p.x) || (ny < r.y + 0.3 && ny < p.z) || (ny > r.y + r.d - 0.3 && ny > p.z) || f.fl.items.some((i) => { if (SOFT.has(i.kind) || i === v.it) return false; const L = Math.hypot(i.x - nx, i.y - ny); return L < 0.55 && L < Math.hypot(i.x - p.x, i.y - p.z); });
     if (hit) v.a += 1.9 + Math.random(); else p.set(nx, 0, ny);
     this.gl.shadowMap.needsUpdate = true;
   }
@@ -531,7 +534,7 @@ export class HouseScene {
   }
   taps() {
     const el = this.gl.domElement; let s = null;
-    el.addEventListener("pointerdown", (e) => { if (s) { s.multi = true; return; } s = { x: e.clientX, y: e.clientY, id: e.pointerId, hold: setTimeout(() => { if (s && !s.moved && !s.multi) { s.held = true; this.cb.hold(this.pick(e)); } }, 550) }; });
+    el.addEventListener("pointerdown", (e) => { if (s && !e.isPrimary) { s.multi = true; return; } if (s) clearTimeout(s.hold); s = { x: e.clientX, y: e.clientY, id: e.pointerId, hold: setTimeout(() => { if (s && !s.moved && !s.multi) { s.held = true; this.cb.hold(this.pick(e)); } }, 550) }; });
     el.addEventListener("pointermove", (e) => { if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 8) { s.moved = true; clearTimeout(s.hold); } });
     const end = (e) => { if (!s || e.pointerId !== s.id) return; clearTimeout(s.hold); if (e.type === "pointerup" && !s.moved && !s.held && !s.multi) this.cb.tap(this.pick(e)); s = null; };
     el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
