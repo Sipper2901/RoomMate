@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { furniture, box, cyl, ball } from "./furniture.js";
-import { bounds, wallLines, wallPieces, roomAt, doorSpots, WALL_H, SILL, T } from "./plan.js";
+import { furniture, parts as thing, box, cyl, ball } from "./furniture.js";
+import { furnish, isGlass, reflections } from "./material.js";
+import { sight } from "./cams.js";
+import { bounds, wallLines, wallPieces, roomAt, doorSpots, WALL_H, SILL, T, LAMPS, SOFT, restY, SIZE } from "./plan.js";
 
 const FLOORS = { wood: "#b98a58", dark: "#6e4d36", tile: "#cfd2d1", concrete: "#a5a49f", carpet: "#b3a897", grass: "#6d8c4e", paving: "#a39d93", deck: "#96745a" };
 export const defaultFlooring = (r) => (r.outdoor ? "deck" : { bath: "tile", kitchen: "tile", hall: "tile" }[r.kind] || "wood");
@@ -109,7 +111,7 @@ export class HouseScene {
     this.gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    host.appendChild(this.gl.domElement);
+    host.appendChild(this.gl.domElement); this.refl = reflections(this.gl);
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(30, 1, 0.5, 300);
     this.cam.position.set(6, 14, 14);
@@ -129,7 +131,7 @@ export class HouseScene {
   }
   start() { if (!this.raf) { this.last = 0; this.touch(); this.raf = requestAnimationFrame(this.loop); } }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
-  dispose() { this.stop(); this.ro.disconnect(); this.ctl.dispose(); this.clear(); this.sun.dispose(); if (this.pts) { this.pts.geometry.dispose(); this.pts.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss?.(); this.gl.domElement.remove(); }
+  dispose() { this.stop(); this.ro.disconnect(); this.ctl.dispose(); this.clear(); this.sun.dispose(); this.refl.dispose(); if (this.pts) { this.pts.geometry.dispose(); this.pts.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss?.(); this.gl.domElement.remove(); }
   touch() { this.dirty = 2; }
   clear() {
     for (const f of this.floors) {
@@ -147,7 +149,7 @@ export class HouseScene {
   }
 
   buildFloor(fl) {
-    const b = bounds(fl), lm = new LightMap(b), g = new THREE.Group(), f = { fl, b, lm, g, rooms: new Map(), doors: [], lamps: [], tvs: [], vacs: [], deco: null };
+    const b = bounds(fl), lm = new LightMap(b), g = new THREE.Group(), f = { fl, b, lm, g, rooms: new Map(), doors: [], lamps: [], tvs: [], vacs: [], cams: [], fur: [], deco: null };
     const std = (o) => lm.apply(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }));
     const add = (geo, mat, cast = true, recv = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = recv; g.add(m); return m; };
     const w = b.x1 - b.x0, d = b.y1 - b.y0;
@@ -173,31 +175,47 @@ export class HouseScene {
       f.caps = add(mergeGeometries(caps), std({ vertexColors: true, color: "#57504a" }), false);
     }
     for (const op of fl.openings) this.opening(f, op, add, std);
-    const parts = [];
+    const fur = () => { const m = furnish(std({ vertexColors: true, envMap: this.refl })); f.fur.push(m); return m; }, parts = [], shine = () => { const m = furnish(std({ vertexColors: true, transparent: true, opacity: 0.3, envMap: this.refl, depthWrite: false }), true); f.fur.push(m); return m; };
+    f.env = (m) => { m.envMap = this.refl; f.fur.push(m); return lm.apply(m); };
     for (const it of fl.items) {
-      parts.push(...furniture(it));
-      if (it.kind === "lamp" || it.kind === "floorlamp") {
-        const m = new THREE.MeshStandardMaterial({ color: "#e9e2d4", emissive: "#000", roughness: 0.5 }), y = it.kind === "lamp" ? 1.55 : 1.36;
-        const shade = add(it.kind === "lamp" ? new THREE.SphereGeometry(0.16, 24, 16) : new THREE.CylinderGeometry(0.13, 0.2, 0.26, 24, 1, true), m, false, false);
-        m.side = THREE.DoubleSide; shade.position.set(it.x, y, it.y);
+      const y0 = restY(fl, it), a = ((it.rot || 0) * Math.PI) / 180, moves = it.kind === "vacuum" || it.kind === "mower", own = it.model && this.cb.model; let v = null;
+      if (moves) { v = new THREE.Group(); v.position.set(it.x, 0, it.y); g.add(v); f.vacs.push({ it, v, on: false }); if (!own) { const m = new THREE.Mesh(mergeGeometries(thing(it.kind, it.w, it.d, it.c)), fur()); m.castShadow = m.receiveShadow = true; m.rotation.y = a; v.add(m); } } else if (!own) parts.push(...furniture(it, y0));
+      if (it.kind === "camera") f.cams.push({ it, y: y0 + 0.1 });
+      if (LAMPS.includes(it.kind)) {
+        const k = it.kind, c = it.c || (k === "pendant" ? "#1d1e22" : "#e9e2d4"), m = new THREE.MeshStandardMaterial({ color: k === "tablelamp" ? "#f0e6d2" : c, emissive: "#000", roughness: 0.5, side: THREE.DoubleSide }), y = { lamp: 1.55, pendant: 1.5, floorlamp: 1.36, tablelamp: y0 + 0.29 }[k];
+        const geo = k === "lamp" ? new THREE.SphereGeometry(0.16, 28, 18) : k === "pendant" ? new THREE.SphereGeometry(0.075, 18, 12) : k === "floorlamp" ? new THREE.CylinderGeometry(0.13, 0.2, 0.26, 28, 1, true) : new THREE.CylinderGeometry(0.08, 0.13, 0.16, 28, 1, true);
+        const shade = add(geo, m, false, false); shade.position.set(it.x, y, it.y); shade.visible = !own;
+        if (!own && (k === "lamp" || k === "pendant")) {
+          const w = add(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 6), std({ color: "#1d1e22" }), false); w.position.set(it.x, y + (k === "lamp" ? 0.3 : 0.34), it.y);
+          if (k === "pendant") { const d = add(new THREE.SphereGeometry(0.2, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), f.env(new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.25, side: THREE.DoubleSide }))); d.position.set(it.x, y, it.y); }
+        }
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-        halo.scale.setScalar(1.5); halo.position.copy(shade.position); g.add(halo);
+        halo.scale.setScalar(k === "tablelamp" ? 0.9 : 1.5); halo.position.copy(shade.position); g.add(halo);
         f.lamps.push({ it, shade, halo });
       } else if (it.kind === "tv") {
-        const W = (it.w || 1.5) * 0.86, m = new THREE.MeshBasicMaterial({ color: "#0c0d10" }), q = add(new THREE.PlaneGeometry(W - 0.05, W * 0.58 - 0.06), m, false, false);
-        const a = ((it.rot || 0) * Math.PI) / 180;
-        q.rotation.y = a; q.position.set(it.x - Math.sin(a) * 0.012, 0.5 + W * 0.29, it.y - Math.cos(a) * 0.012);
+        const W = it.w || SIZE.tv[0], m = new THREE.MeshBasicMaterial({ color: "#0c0d10" }), q = add(new THREE.PlaneGeometry(W * 0.86 - 0.012, W * 0.5 - 0.012), m, false, false);
+        q.rotation.y = a; q.visible = !own; q.position.set(it.x - Math.sin(a) * 0.0145, y0 + 0.501 + W * 0.25, it.y - Math.cos(a) * 0.0145);
         f.tvs.push({ it, m });
-      } else if (it.kind === "vacuum") {
-        const v = new THREE.Group();
-        const body = new THREE.Mesh(mergeGeometries([cyl(0, 0.015, 0, 0.17, 0.17, 0.08, "#2b2d33", 32), cyl(0, 0.095, 0, 0.06, 0.06, 0.02, "#e07a2f", 20)]), std({ vertexColors: true, roughness: 0.4 }));
-        body.castShadow = true; v.add(body); v.position.set(it.x, 0, it.y); g.add(v);
-        f.vacs.push({ it, v, on: false });
       }
+      if (own) this.model(f, it, v, y0, () => { const L = thing(it.kind, it.w, it.d, it.c); if (L.length) { const m = new THREE.Mesh(mergeGeometries(L), fur()); m.castShadow = true; return m; } return null; });
     }
-    if (parts.length) add(mergeGeometries(parts), std({ vertexColors: true }));
+    const solid = parts.filter((p) => !isGlass(p)), clear = parts.filter(isGlass);
+    if (solid.length) add(mergeGeometries(solid), fur());
+    if (clear.length) add(mergeGeometries(clear), shine(), false, false);
+    parts.forEach((p) => p.dispose());
     f.std = std; this.scene.add(g);
     return f;
+  }
+
+  // En hentet 3D-model sættes ind, når den er klar. Mangler den, tegnes RoomMates egen ting i stedet
+  async model(f, it, into, y0, spare) {
+    const at = (o) => { o.rotation.y = ((it.rot || 0) * Math.PI) / 180; if (into) into.add(o); else { o.position.set(it.x, y0, it.y); f.g.add(o); } this.gl.shadowMap.needsUpdate = true; this.applyEnv(); this.touch(); };
+    let M; try { M = await this.cb.model(it.model); } catch { M = null; }
+    if (!this.floors.includes(f)) return;
+    if (!M) { const o = spare(); if (o) at(o); const l = f.lamps.find((q) => q.it === it); if (l) l.shade.visible = true; return; }
+    const k = (it.w || M.size.x) / M.size.x, o = new THREE.Group(), inner = M.make((m) => f.env(m)); inner.scale.multiplyScalar(k); inner.position.multiplyScalar(k); o.add(inner);
+    const l = f.lamps.find((q) => q.it === it); if (l) { const y = it.kind === "lamp" || it.kind === "pendant" ? 1.5 : y0 + M.size.y * k * 0.85; if (y0 === 0 && (it.kind === "lamp" || it.kind === "pendant") && it.z == null) inner.position.y += 1.75 - M.size.y * k; l.halo.position.y = l.shade.position.y = y; l.mats = []; inner.traverse((q) => { if (q.material) l.mats.push(...[].concat(q.material).filter((m) => m.emissive && !m.emissiveMap)); }); f.sig = null; if (this.s) this.lightFloor(f); }
+    at(o);
   }
 
   opening(f, op, add, std) {
@@ -242,6 +260,7 @@ export class HouseScene {
     const bx = new THREE.Box3();
     for (const f of this.floors) if (f.g.visible) {
       bx.expandByPoint(new THREE.Vector3(f.b.x0 - pad, -0.3, f.b.y0 - pad).add(f.g.position)); bx.expandByPoint(new THREE.Vector3(f.b.x1 + pad, WALL_H, f.b.y1 + pad).add(f.g.position));
+      f.cv?.children.forEach((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); bx.union(o.geometry.boundingBox.clone().translate(f.g.position)); } });
     }
     return bx;
   }
@@ -298,9 +317,23 @@ export class HouseScene {
     for (const f of this.floors) {
       for (const v of f.vacs) v.on = s.cleaning(v.it);
       for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
-      for (const m of f.rooms.values()) { m.userData.alarm = s.alarm(m.userData.room); if (!m.userData.alarm) m.material.emissive.set("#000"); const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat || s.power ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : new THREE.Color(m.userData.base)); }
+      for (const m of f.rooms.values()) { m.userData.alarm = s.alarm(m.userData.room); if (!m.userData.alarm) m.material.emissive.set("#000"); const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat || s.power ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : s.cover ? mix(m.userData.base, "#6b665f", 0.85) : new THREE.Color(m.userData.base)); }
     }
-    this.heat = !!(s.heat || s.power); this.glow(s.power || []); this.folk(s.people || []); this.applyEnv(); this.touch();
+    this.heat = !!(s.heat || s.power || s.cover); this.glow(s.power || []); this.cover(!!s.cover, s.cover?.planned, s.cover?.live || (() => false), s.open); this.folk(s.people || []); this.applyEnv(); this.touch();
+  }
+  // Det, kameraerne kan se. Tegnes kun om, når en dør går op eller i
+  cover(on, planned, live, open) {
+    for (const f of this.floors) {
+      const L = on ? f.cams.filter((c) => planned || !c.it.planned) : [], P = L.map((c) => ({ c, p: sight(f.fl, c.it, open), live: live(c.it) })), sig = JSON.stringify(P.map((q) => [q.p, q.live])); if (sig === (f.cvSig || "[]")) continue; f.cvSig = sig;
+      if (f.cv) { f.g.remove(f.cv); f.cv.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); }); f.cv = null; } if (!P.length) continue; f.cv = new THREE.Group(); f.g.add(f.cv);
+      P.forEach(({ c, p, live: hot }, i) => {
+        const col = c.it.planned ? "#3fa9ff" : hot ? "#ff9430" : "#ffc02e", sh = new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), y = 0.035 + i * 0.004, a = ((c.it.rot || 0) * Math.PI) / 180;
+        const m = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); m.position.y = y; m.renderOrder = 3; f.cv.add(m);
+        const tube = new THREE.CurvePath(); p.forEach((q, j) => { const n = p[(j + 1) % p.length]; if (Math.hypot(n[0] - q[0], n[1] - q[1]) > 1e-4) tube.add(new THREE.LineCurve3(new THREE.Vector3(q[0], y + 0.01, q[1]), new THREE.Vector3(n[0], y + 0.01, n[1]))); });
+        const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tube.curves.flatMap((q) => [q.v1, q.v2])), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95 })); line.renderOrder = 4; f.cv.add(line);
+        const far = Math.max(...p.map(([x, z]) => Math.hypot(x - c.it.x, z - c.it.y))), mid = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c.it.x, y + 0.012, c.it.y), new THREE.Vector3(c.it.x + Math.sin(a) * far * 0.8, y + 0.012, c.it.y + Math.cos(a) * far * 0.8)]), new THREE.LineDashedMaterial({ color: col, dashSize: 0.14, gapSize: 0.1, transparent: true, opacity: 0.7 })); if ((c.it.fov || 110) < 300) { mid.computeLineDistances(); f.cv.add(mid); }
+      });
+    }
   }
   glow(list) { // det, der bruger strøm, gløder. Jo mere, jo større og rødere
     for (const f of this.floors) {
@@ -322,7 +355,7 @@ export class HouseScene {
       const lights = [];
       for (const l of f.lamps) {
         const st = l.st;
-        l.shade.material.emissive.set(st ? `rgb(${st.rgb.join()})` : "#000"); l.shade.material.emissiveIntensity = st ? 0.7 + st.i : 0;
+        l.shade.material.emissive.set(st ? `rgb(${st.rgb.join()})` : "#000"); l.shade.material.emissiveIntensity = st ? 0.7 + st.i : 0; l.mats?.forEach((m) => { m.emissive.set(st ? `rgb(${st.rgb.join()})` : "#000"); m.emissiveIntensity = st ? 0.3 : 0; });
         l.halo.material.color.set(st ? `rgb(${st.rgb.join()})` : "#fff"); 
         if (st) lights.push({ x: l.it.x, y: l.it.y, ...st });
       }
@@ -349,6 +382,7 @@ export class HouseScene {
     this.hemi.intensity = (1.0 + 0.87 * day) * (this.heat ? 1.25 : 1);
     this.sun.color.copy(mix("#8fa6dc", mix("#fff3df", "#ff9a52", low), day > 0.05 ? 1 : 0)); this.sun.intensity = (0.85 + 1.95 * day) * (1 - 0.6 * dull);
     for (const f of this.floors) {
+      for (const m of f.fur) m.envMapIntensity = 0.1 + 0.4 * day;
       f.lm.uni.uK.value = (2.9 - 1.9 * day) * (this.heat ? 0.35 : 1);
       f.plinth.material.color.set(e.snow ? "#dfe7f0" : "#6f675d");
       if (f.caps) f.caps.material.color.set(e.snow ? "#eef4fb" : "#57504a");
@@ -474,7 +508,7 @@ export class HouseScene {
   drive(f, v, dt) { // illustration: kører rundt i rummet, mens den gør rent. Det er ikke den rigtige rute.
     const r = roomAt(f.fl, v.it.x, v.it.y); if (!r) return;
     v.a ??= 0.7; const p = v.v.position, nx = p.x + Math.cos(v.a) * dt * 0.45, ny = p.z + Math.sin(v.a) * dt * 0.45;
-    const hit = nx < r.x + 0.3 || nx > r.x + r.w - 0.3 || ny < r.y + 0.3 || ny > r.y + r.d - 0.3 || f.fl.items.some((i) => !["rug", "lamp", "vacuum"].includes(i.kind) && Math.hypot(i.x - nx, i.y - ny) < 0.55);
+    const hit = nx < r.x + 0.3 || nx > r.x + r.w - 0.3 || ny < r.y + 0.3 || ny > r.y + r.d - 0.3 || f.fl.items.some((i) => !SOFT.has(i.kind) && i !== v.it && Math.hypot(i.x - nx, i.y - ny) < 0.55);
     if (hit) v.a += 1.9 + Math.random(); else p.set(nx, 0, ny);
     this.gl.shadowMap.needsUpdate = true;
   }
@@ -491,6 +525,7 @@ export class HouseScene {
     // lamper er små: rammer man tæt på en, gælder den
     let near = null;
     for (const f of this.floors) if (f.g.visible) for (const l of f.lamps) if (l.it.entity) { const q = this.project(f, l.it.x, l.shade.position.y, l.it.y), d = Math.hypot(q.x - (e.clientX - b.left), q.y - (e.clientY - b.top)); if (d < 22 && (!near || d < near.d)) near = { d, l }; }
+    for (const f of this.floors) if (f.g.visible) for (const c of f.cams) if (c.it.entity) { const q = this.project(f, c.it.x, c.y, c.it.y), d = Math.hypot(q.x - (e.clientX - b.left), q.y - (e.clientY - b.top)); if (d < 24 && (!near || d < near.d)) near = { d, l: c }; }
     const hit = ray.intersectObjects(this.floors.filter((f) => f.g.visible).flatMap((f) => [...f.rooms.values()]))[0];
     return { lamp: near?.l.it, room: hit?.object.userData.room };
   }

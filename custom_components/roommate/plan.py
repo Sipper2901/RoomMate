@@ -8,12 +8,12 @@ import re
 from typing import Any
 
 from .const import MAX_PLAN_BYTES
+from .library import MODEL_ID
 
 EMPTY: dict[str, Any] = {"v": 1, "name": "", "season": "auto", "floors": []}
 
 
 PHOTO_REF = "#kept"
-TEXTS = ("name", "kind", "type", "area", "entity", "floor")
 
 
 class PlanError(ValueError):
@@ -59,13 +59,21 @@ def check_plan(plan: Any) -> dict[str, Any]:
                     raise PlanError(f"{key} entry needs an id")
                 _numbers(entry, numbers)
                 _optional(
-                    entry, ("w", "d", "rot"), ("name", "kind", "type", "area", "entity", "floor")
+                    entry,
+                    ("w", "d", "z", "rot", "fov", "range"),
+                    ("name", "kind", "type", "area", "entity", "floor", "c", "model"),
                 )
-                if key != "rooms" and any(entry.get(k, 1) <= 0 for k in ("w", "d")):
+                if key != "rooms" and any(entry.get(k, 1) <= 0 for k in ("w", "d", "fov", "range")):
                     raise PlanError("size must be above zero")
         for item in floor["items"]:
             if not isinstance(item.get("kind"), str):
                 raise PlanError("item needs a kind")
+            if "c" in item and not re.match(r"^#[0-9a-fA-F]{6}$", item["c"]):
+                raise PlanError("colour must be like #aabbcc")
+            if "model" in item and not MODEL_ID.match(item["model"]):
+                raise PlanError("unknown model")
+            if not isinstance(item.get("planned", False), bool):
+                raise PlanError("planned must be true or false")
         for opening in floor["openings"]:
             if opening.get("type") not in ("door", "window", "opening"):
                 raise PlanError("unknown opening")

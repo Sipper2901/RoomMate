@@ -19,7 +19,7 @@
 
 </p>
 
-<table align="center"><tr><td align="center"><img src="docs/rum.webp" width="200" alt="Styr et rum"><br><sub><b>Styr et rum</b></sub></td><td align="center"><img src="docs/tegn.webp" width="200" alt="Tegn på mobilen"><br><sub><b>Tegn på mobilen</b></sub></td><td align="center"><img src="docs/varme.webp" width="200" alt="Se varmen"><br><sub><b>Se varmen</b></sub></td><td align="center"><img src="docs/jul.webp" width="200" alt="Pynt til jul"><br><sub><b>Pynt til jul</b></sub></td></tr><tr><td align="center" colspan="2"><img src="docs/strom.webp" width="200" alt="Se strømmen"><br><sub><b>Se strømmen</b></sub></td><td align="center" colspan="2"><img src="docs/afspil.webp" width="200" alt="Afspil dagen"><br><sub><b>Afspil dagen</b></sub></td></tr></table>
+<table align="center"><tr><td align="center"><img src="docs/rum.webp" width="200" alt="Styr et rum"><br><sub><b>Styr et rum</b></sub></td><td align="center"><img src="docs/tegn.webp" width="200" alt="Tegn på mobilen"><br><sub><b>Tegn på mobilen</b></sub></td><td align="center"><img src="docs/katalog.webp" width="200" alt="119 møbler og ting"><br><sub><b>119 møbler og ting</b></sub></td><td align="center"><img src="docs/kamera.webp" width="200" alt="Hvad ser kameraerne?"><br><sub><b>Hvad ser kameraerne?</b></sub></td></tr><tr><td align="center"><img src="docs/varme.webp" width="200" alt="Se varmen"><br><sub><b>Se varmen</b></sub></td><td align="center"><img src="docs/strom.webp" width="200" alt="Se strømmen"><br><sub><b>Se strømmen</b></sub></td><td align="center"><img src="docs/afspil.webp" width="200" alt="Afspil dagen"><br><sub><b>Afspil dagen</b></sub></td><td align="center"><img src="docs/jul.webp" width="200" alt="Pynt til jul"><br><sub><b>Pynt til jul</b></sub></td></tr></table>
 
 > **Status: første version.** Afprøvet i få hjem indtil nu. Fejl og ønsker er velkomne under [Issues](https://github.com/Sipper2901/RoomMate/issues).
 
@@ -44,6 +44,14 @@
 🌙 **Knapper.** Sæt dine scener og scripts over huset. Med *Godnat* slukker lyset som en bølge gennem rummene.
 
 ✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
+
+🛋️ **119 møbler og ting.** Sofaer, køkken, bad, værksted, have, biler og cykler med træ, stof, læder og metal, der ligner. Vælg farve, og se resultatet med det samme. Små ting stiller sig selv oven på bordet.
+
+<p align="center"><img src="docs/ting.webp" width="640" alt="Et udvalg af møblerne"></p>
+
+🔎 **Hent 3D-modeller, også af kendte mærker.** Søg på dansk direkte i RoomMate, for eksempel *IKEA reol*, og sæt modellen ind med ét tryk. *Skift udseende* på en lampe eller højttaler søger selv efter enhedens mærke, og den kan stadig styres. Du kan også indlæse din egen GLB-fil.
+
+📷 **Se, hvad kameraerne dækker.** Vælg vinkel og rækkevidde, og træk i prikken for at dreje. Synsfeltet stopper ved væggene, og hvert rum viser, hvor meget der er dækket. Sæt planlagte kameraer ind, før du køber dem.
 
 📐 **Brug din plantegning.** Indlæs et billede af plantegningen, og tryk *Find rummene*. Du kan hente huset igen som RoomMate-fil eller som en almindelig plantegning med mål.
 
@@ -91,6 +99,20 @@ home: Sommerhus   # valgfri: vis altid dette hus
 
 I en visning af typen *Panel* fylder kortet hele skærmen.
 
+## 3D-modeller
+
+Modellerne findes under **blyanten → Ting → Hent 3D**. De hentes af din Home Assistant og gemmes i mappen `roommate/models`.
+
+| Bibliotek | Indhold | Nøgle |
+|---|---|---|
+| [Poly Haven](https://polyhaven.com) | Realistiske møbler og ting, frie at bruge | Ingen |
+| [Sketchfab](https://sketchfab.com) | Et stort udvalg fra brugere, også af kendte mærker | Gratis |
+| [Poly Pizza](https://poly.pizza) | Enkle, lette modeller | Gratis |
+
+Nøglerne sættes ind under **Indstillinger → Enheder og tjenester → RoomMate → Konfigurer**. Til Sketchfab hedder den *API token* og står under *Settings → Password & API* på sketchfab.com.
+
+RoomMate indeholder ingen mærkevarer. Modellerne er lavet af brugere på siderne, og hver model har sin egen licens. Den og navnet på ophavsmanden kan ses på tingen og under **⋯ → 3D-modeller**. Nogle er kun til privat brug, så tjek licensen, før du deler billeder af huset.
+
 ## Byggeår og areal fra BBR (valgfrit)
 
 1. Opret en bruger på [administration.datafordeler.dk](https://administration.datafordeler.dk), og lav et IT-system med en API-nøgle. Det er gratis.
@@ -104,11 +126,13 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 ## Godt at vide
 
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
-- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv trykker *Søg* under *Hent husets mål og retning*. Så sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
+- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
 - Advarslerne erstatter ikke en rigtig røgalarm. De vises kun, mens RoomMate er åben, så lav også en besked til telefonen i Home Assistant.
 - Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
 - Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
 - En RoomMate-fil indeholder rumnavne, enheder og eventuelt fotoet af plantegningen. Tænk over, hvem du deler den med.
+- Kameraernes synsfelt er regnet ud fra de tal, du selv sætter. Møbler, højde og mørke er ikke med, så brug det som et overslag.
+- En RoomMate-fil indeholder ikke selve 3D-modellerne. Indlæser du den i en anden Home Assistant, kan de hentes igen under **⋯ → 3D-modeller**.
 - Låse og porte åbner Home Assistants eget vindue, så et fejltryk ikke låser op. En stikkontakt spørger, før den slukkes.
 
 ## Begrænsninger
@@ -116,6 +140,7 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 - Rum er rektangler. Et L-formet rum laves af to rum med en *Åbning* imellem.
 - *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til. PDF kan ikke læses, men et skærmbillede kan.
 - Væggene er skåret over, så man kan se ind. Der er intet tag.
+- Store 3D-modeller kan gøre huset tungt på en ældre telefon. Modeller over 40 MB afvises, og Draco-komprimerede filer kan ikke læses.
 - Robotstøvsugeren kører rundt i rummet, når den gør rent, men det er ikke dens rigtige rute.
 
 ## Udvikling

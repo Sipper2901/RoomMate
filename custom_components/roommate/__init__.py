@@ -34,6 +34,8 @@ from .const import (
     STORAGE_VERSION,
 )
 from .homes import ConflictError, Homes, migrate
+from .library import ModelError
+from .models import Models, ModelView, UploadView
 from .plan import PlanError
 
 SIGNAL = f"{DOMAIN}_homes"
@@ -58,6 +60,7 @@ class RoomMate:
         self.agent = f"RoomMate/{version} (+https://github.com/Sipper2901/RoomMate)"
         self.url = url
         self.homes = Homes(None)
+        self.models = Models(hass, entry, self.agent)
         self._store = HomeStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._panels: dict[str, str] = {}
         self.site_lock = asyncio.Lock()
@@ -65,6 +68,7 @@ class RoomMate:
 
     async def load(self) -> None:
         self.homes = Homes(await self._store.async_load())
+        await self.models.load()
         await self.update_panels()
 
     async def changed(self) -> None:
@@ -165,6 +169,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_get)
         websocket_api.async_register_command(hass, ws_site)
         websocket_api.async_register_command(hass, ws_address)
+        websocket_api.async_register_command(hass, ws_models)
+        hass.http.register_view(ModelView())
+        hass.http.register_view(UploadView())
         for command in COMMANDS:
             websocket_api.async_register_command(hass, command)
     frontend.add_extra_js_url(hass, url)
@@ -294,6 +301,39 @@ async def ws_site(
             result["bbr"] = await room_mate.bbr(number_id)
         except ValueError as err:  # målene skal med, selv om BBR ikke svarer
             result["bbr_error"] = "key" if str(err) == "key" else "failed"
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommate/homes/models",
+        vol.Required("do"): vol.In(["list", "search", "fetch", "delete"]),
+        vol.Optional("text", default=""): vol.All(str, vol.Length(max=100)),
+        vol.Optional("model", default=""): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_models(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """3D-modeller: se dem, der er hentet, søg i bibliotekerne, hent og slet."""
+    if (room_mate := _loaded(hass)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
+        return
+    models = room_mate.models
+    try:
+        if msg["do"] == "search":
+            result = await models.search(msg["text"].strip())
+        elif msg["do"] == "fetch":
+            result = {"model": await models.fetch(msg["model"])}
+        else:
+            if msg["do"] == "delete":
+                await models.delete(msg["model"])
+            result = {"models": models.listed(), "keys": models.keys}
+    except ModelError as err:
+        connection.send_error(msg["id"], "model", str(err))
+        return
     connection.send_result(msg["id"], result)
 
 

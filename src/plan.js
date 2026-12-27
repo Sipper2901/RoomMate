@@ -238,13 +238,28 @@ export function openingsFor(floor, r, src, guess = true) {
 
 /* ---------- Møbler ---------- */
 export const SIZE = {
-  bed: [1.7, 2.1], single: [0.95, 2.05], sofa: [2.1, 0.92], armchair: [0.85, 0.85], table: [1.6, 0.9], roundtable: [1.1, 1.1],
-  coffee: [1, 0.6], chair: [0.46, 0.48], desk: [1.4, 0.7], counter: [2.4, 0.62], island: [1.7, 0.8], fridge: [0.62, 0.64],
-  stove: [0.6, 0.62], dishwasher: [0.6, 0.62], washer: [0.6, 0.62], wardrobe: [1.6, 0.6], shelf: [1, 0.34], dresser: [1.2, 0.45], toilet: [0.4, 0.66], sink: [0.8, 0.46],
-  shower: [0.9, 0.9], bathtub: [1.7, 0.75], tv: [1.5, 0.4], plant: [0.45, 0.45], rug: [2.2, 1.6], lamp: [0.4, 0.4], floorlamp: [0.35, 0.35],
-  speaker: [0.22, 0.22], vacuum: [0.35, 0.35], printer3d: [0.55, 0.55], radiator: [1, 0.12], fireplace: [1, 0.45], stairs: [0.95, 2.4],
-  lounger: [0.7, 1.8], tree: [1.4, 1.4], hedge: [2, 0.45], bbq: [0.6, 0.6], car: [1.8, 4.2], bike: [0.5, 1.7], sensor: [0.12, 0.12], plug: [0.12, 0.12],
+  bed: [1.7, 2.1], single: [0.95, 2.05], bunkbed: [0.95, 2.05], crib: [0.7, 1.3], nightstand: [0.45, 0.4], sofa: [2.1, 0.92], cornersofa: [2.7, 2], leathersofa: [2.1, 0.95], armchair: [0.85, 0.85], loungechair: [0.75, 1.35], pouf: [0.6, 0.6],
+  table: [1.6, 0.9], roundtable: [1.1, 1.1], coffee: [1, 0.6], roundcoffee: [0.8, 0.8], chair: [0.46, 0.48], shellchair: [0.56, 0.56], barstool: [0.4, 0.4], bench: [1.3, 0.36], desk: [1.4, 0.7], officechair: [0.62, 0.62],
+  shelf: [1, 0.34], cubeshelf: [1.2, 0.38], sideboard: [1.6, 0.42], dresser: [1.2, 0.45], vitrine: [0.9, 0.4], wardrobe: [1.6, 0.6], slidingwardrobe: [2, 0.62], clothesrack: [1.1, 0.42], mirror: [0.6, 0.12], picture: [0.8, 0.06], rug: [2.2, 1.6], roundrug: [1.8, 1.8],
+  plant: [0.45, 0.45], palm: [0.5, 0.5], cactus: [0.3, 0.3], fireplace: [1, 0.45], piano: [1.45, 0.62], aquarium: [1, 0.4], stairs: [0.95, 2.4],
+  counter: [2.4, 0.62], sinkunit: [0.9, 0.62], island: [1.7, 0.8], tallcabinet: [0.6, 0.62], fridge: [0.62, 0.64], stove: [0.6, 0.62], hood: [0.6, 0.45], dishwasher: [0.6, 0.62], coffeemachine: [0.24, 0.36], microwave: [0.48, 0.36], pizzaoven: [0.55, 0.6], winerack: [0.6, 0.3],
+  washer: [0.6, 0.62], dryer: [0.6, 0.62], toilet: [0.4, 0.66], sink: [0.8, 0.46], shower: [0.9, 0.9], bathtub: [1.7, 0.75], towelradiator: [0.5, 0.1], laundry: [0.45, 0.45],
+  toybox: [0.8, 0.42], tipi: [1.3, 1.3], treadmill: [0.8, 1.75], petbed: [0.7, 0.6], cattree: [0.55, 0.45], workbench: [1.5, 0.6],
+  tv: [1.5, 0.4], lamp: [0.4, 0.4], pendant: [0.4, 0.4], floorlamp: [0.35, 0.35], tablelamp: [0.26, 0.26], speaker: [0.16, 0.16], towerspeaker: [0.24, 0.3], soundbar: [0.95, 0.12], console: [0.3, 0.26], projector: [0.34, 0.26], computer: [0.21, 0.45], printer: [0.45, 0.36], printer3d: [0.55, 0.55], serverrack: [0.6, 0.6], router: [0.26, 0.18], camera: [0.12, 0.12],
+  vacuum: [0.35, 0.35], airpurifier: [0.34, 0.34], fan: [0.42, 0.3], aircon: [0.85, 0.22], radiator: [1, 0.12], heatpump: [0.95, 0.36], waterheater: [0.6, 0.6], sensor: [0.12, 0.12], plug: [0.12, 0.12],
+  lounger: [0.7, 1.8], gardensofa: [1.7, 0.8], gardentable: [1.6, 0.9], parasol: [2.4, 2.4], tree: [1.4, 1.4], bush: [0.8, 0.8], hedge: [2, 0.45], flowerbed: [1.6, 0.6], bbq: [0.6, 0.6], gasgrill: [1.3, 0.55], firepit: [0.75, 0.75], hottub: [2, 2], pool: [5, 3], trampoline: [3, 3], swing: [2.6, 1.6], sandbox: [1.4, 1.4],
+  shed: [2.2, 1.8], greenhouse: [2, 2.4], mower: [0.45, 0.62], bin: [0.55, 0.65], mailbox: [0.36, 0.24], evcharger: [0.26, 0.2], car: [1.8, 4.2], suv: [1.92, 4.6], smallcar: [1.65, 3.6], motorbike: [0.8, 2.1], bike: [0.5, 1.7], cargobike: [0.85, 2.5],
+  model: [1, 1],
 };
+export const LAMPS = ["lamp", "pendant", "floorlamp", "tablelamp"];
+export const SOFT = new Set(["rug", "roundrug", "lamp", "pendant", "tablelamp", "hood", "picture", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "vacuum", "sensor", "plug", "aircon", "parasol"]); // må stå oven på eller over andet
+// Små ting stiller sig oven på det, der står under dem
+const TOP = { table: 0.745, roundtable: 0.74, coffee: 0.395, roundcoffee: 0.42, desk: 0.73, counter: 0.895, sinkunit: 0.895, island: 0.91, sideboard: 0.69, dresser: 0.84, nightstand: 0.5, tv: 0.43, cubeshelf: 0.81, washer: 0.875, dryer: 0.875, dishwasher: 0.875, sink: 0.835, workbench: 0.88, bench: 0.46, gardentable: 0.73, winerack: 1, stove: 0.885 };
+const SMALL = new Set(["tablelamp", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "cactus", "printer", "computer"]), HANG = { sensor: 1.05, plug: 0.22, camera: 1.1 };
+const over = (o, it) => { const [w, d] = footprint(o); return Math.abs(o.x - it.x) <= w / 2 && Math.abs(o.y - it.y) <= d / 2; };
+export const restY = (floor, it) => it.z ?? ((HANG[it.kind] === undefined || it.kind === "camera") && SMALL.has(it.kind) ? Math.max(0, ...floor.items.filter((o) => o !== it && !o.model && TOP[o.kind] && over(o, it)).map((o) => TOP[o.kind])) || HANG[it.kind] || 0 : HANG[it.kind] || 0);
+// En ledig bordplade i rummet til en lille ting
+export const surface = (floor, r, kind) => SMALL.has(kind) && floor.items.filter((o) => TOP[o.kind] && !o.model && o.kind !== "stove" && roomAt(floor, o.x, o.y) === r).flatMap((o) => { const [w, d] = footprint(o), h = w >= d; return [0.32, -0.32, 0].map((f) => ({ x: r2(o.x + (h ? f * w : 0)), y: r2(o.y + (h ? 0 : f * d)), rot: o.rot || 0 })); }).find((p) => !floor.items.some((q) => SMALL.has(q.kind) && Math.hypot(q.x - p.x, q.y - p.y) < 0.35));
 export const footprint = (it) => {
   const [w, d] = SIZE[it.kind] || [0.4, 0.4];
   const W = it.w || w, D = it.d || d;
@@ -253,7 +268,7 @@ export const footprint = (it) => {
 
 // Finder plads i et rum uden at stå oven i andre ting eller foran en dør
 export function placer(floor, r) {
-  const placed = floor.items.filter((i) => !["rug", "lamp"].includes(i.kind) && roomAt(floor, i.x, i.y) === r).map((i) => { const [w, d] = footprint(i); return { x: i.x, y: i.y, w, d }; });
+  const placed = floor.items.filter((i) => !SOFT.has(i.kind) && roomAt(floor, i.x, i.y) === r).map((i) => { const [w, d] = footprint(i); return { x: i.x, y: i.y, w, d }; });
   const clear = (x, y, w, d, soft) => {
     if (x - w / 2 < r.x || x + w / 2 > r.x + r.w || y - d / 2 < r.y || y + d / 2 > r.y + r.d) return false;
     for (const o of floor.openings) {
@@ -308,15 +323,15 @@ export function furnish(floor, r, src = BARE) {
         put("coffee", t.x + dx * far * 0.62, t.y + dy * far * 0.62, dx ? 90 : 0);
       }
       if (r.w * r.d > 20) dining(put, wide ? r.x + 1.4 : cx, wide ? cy : r.y + r.d - 1.4);
-      wall("shelf"); corner(put, r, "plant");
+      wall("shelf"); corner(put, r, "palm");
       break;
     }
-    case "bed": wall("bed"); wall("wardrobe", [180, 90, 270, 0]); corner(put, r, "plant"); break;
+    case "bed": { const b = wall("bed"); if (b) for (const q of [-1, 1]) { const a = (b.rot * Math.PI) / 180, X = q * 1.14, Z = -0.82; put("nightstand", b.x + X * Math.cos(a) + Z * Math.sin(a), b.y - X * Math.sin(a) + Z * Math.cos(a), b.rot); } } wall("wardrobe", [180, 90, 270, 0]); corner(put, r, "plant"); break;
     case "kid": wall("single", [0, 90, 270, 180], {}, [0, 1, 0.5]); wall("desk", [180, 270, 90, 0]); put("rug", cx, cy, 0, { w: 1.5, d: 1.2 }, true); wall("shelf"); break;
-    case "office": { const d = wall("desk"); if (d) { const v = { 0: [0, 0.65], 180: [0, -0.65], 90: [0.65, 0], 270: [-0.65, 0] }[d.rot]; put("chair", d.x + v[0], d.y + v[1], (d.rot + 180) % 360); } wall("shelf", [180, 90, 270, 0]); corner(put, r, "plant"); break; }
+    case "office": { const d = wall("desk"); if (d) { const v = { 0: [0, 0.65], 180: [0, -0.65], 90: [0.65, 0], 270: [-0.65, 0] }[d.rot]; put("officechair", d.x + v[0], d.y + v[1], (d.rot + 180) % 360); } wall("cubeshelf", [180, 90, 270, 0]); corner(put, r, "plant"); break; }
     case "bath": wall("toilet", undefined, {}, [0.15, 0.85, 0.5]); wall("sink"); wall("shower", undefined, {}, [0, 1]); break;
     case "hall": wall("dresser", undefined, { w: 0.9, d: 0.35 }); break;
-    case "outdoor": put("table", cx, cy); put("lounger", r.x + r.w - 0.9, cy); corner(put, r, "plant"); break;
+    case "outdoor": put("gardentable", cx, cy); put("lounger", r.x + r.w - 0.9, cy); corner(put, r, "plant"); break;
     default: wall("dresser"); corner(put, r, "plant");
   }
   const n = src.lights.length;
@@ -369,6 +384,7 @@ export function placeDevice(floor, r, kind, entity) {
   const free = floor.items.find((i) => i.kind === kind && !i.entity && roomAt(floor, i.x, i.y) === r);
   if (free) { free.entity = entity; return free; }
   const { wall } = placer(floor, r);
+  const top = surface(floor, r, kind); if (top) { const it = { id: uid("t"), kind, ...top, entity }; floor.items.push(it); return it; }
   if (kind !== "lamp") { const it = wall(kind, undefined, { entity }, [1, 0, 0.7, 0.35, 0.5]); if (it) return it; }
   // lamper fordeles, så de ikke hænger oven i hinanden
   const same = floor.items.filter((i) => roomAt(floor, i.x, i.y) === r && i.kind === "lamp"), wide = r.w >= r.d; let best = null;

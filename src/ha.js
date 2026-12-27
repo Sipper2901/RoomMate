@@ -1,7 +1,7 @@
 // Alt, der læser fra Home Assistant: hvilke enheder hører til hvilket område, og hvad er tændt.
 export const dom = (e) => (e || "").split(".")[0];
 export const OFFLINE = ["unavailable", "unknown"];
-const SHOW = ["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "lock", "humidifier", "binary_sensor", "sensor"];
+const SHOW = ["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "lock", "humidifier", "camera", "lawn_mower", "binary_sensor", "sensor"];
 const BIN = ["door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "moisture", "gas", "carbon_monoxide", "heat", "safety"];
 const SEN = ["temperature", "humidity", "carbon_dioxide", "power", "pm25", "illuminance"];
 const DANGER = ["smoke", "moisture", "gas", "carbon_monoxide", "heat", "safety"];
@@ -34,10 +34,10 @@ export function areaInfo(hass, id) {
     if (d === "binary_sensor") { if (a.device_class === "window") info.windows.push(e); else if (OPENING.includes(a.device_class)) info.doors.push(e); continue; }
     if (seen.has(dev)) continue;
     let kind = null;
-    if (d === "media_player") kind = a.device_class === "tv" || /\btv\b|fjernsyn|projektor|projector/.test(nm) ? "tv" : "speaker";
-    else if (d === "vacuum") kind = "vacuum";
+    if (d === "media_player") kind = a.device_class === "tv" || /\btv\b|fjernsyn|projektor|projector/.test(nm) ? "tv" : /soundbar/.test(nm) ? "soundbar" : /playstation|xbox|\bps[45]\b/.test(nm) ? "console" : "speaker";
+    else if (d === "vacuum") kind = "vacuum"; else if (d === "camera") kind = "camera"; else if (d === "lawn_mower") kind = "mower"; else if (d === "fan") kind = /luftrens|purifier/.test(nm) ? "airpurifier" : "fan";
     else if (d === "climate") kind = "radiator";
-    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /vaskemaskine|tørretumbler|washer|dryer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|printer/.test(nm) ? "printer3d" : null;
+    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /tørretumbler|dryer/.test(nm) ? "dryer" : /vaskemaskine|washer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|printer/.test(nm) ? "printer3d" : null;
     if (!kind || info.things.some((t) => t.kind === kind && ["tv", "vacuum", "dishwasher", "washer", "printer3d"].includes(kind))) continue;
     seen.add(dev); info.things.push({ kind, entity: e });
   }

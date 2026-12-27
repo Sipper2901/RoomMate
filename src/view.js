@@ -4,8 +4,10 @@ import { i18n } from "./i18n.js";
 import { drawing } from "./drawing.js";
 import { Replay } from "./replay.js";
 import { icon, esc, CSS } from "./ui.js";
-import { seasonFor, emptyPlan, WALL_H } from "./plan.js";
+import { seasonFor, emptyPlan, WALL_H, LAMPS } from "./plan.js";
 import * as H from "./ha.js";
+import { sight, covered } from "./cams.js";
+import { loadModel, forget } from "./models.js";
 void heatColor;
 
 const SKY = (e, night) => {
@@ -13,6 +15,9 @@ const SKY = (e, night) => {
   if (e.elev < 7) return e.dull > 0.5 ? "linear-gradient(#4a4c59,#85797a 60%,#a78f80)" : "linear-gradient(#3b3f68,#b56a5c 55%,#f0a55f)";
   return e.dull > 0.5 ? "linear-gradient(#83909a,#b4b8b8 60%,#cdc7bd)" : "linear-gradient(#6fa6cf,#b4d2de 58%,#eadfca)";
 };
+
+// Billederne til kataloget ligger ved siden af filen her
+const things = () => window.ROOMMATE_THINGS || new URL(`things.webp${new URL(import.meta.url).search}`, import.meta.url).href;
 
 class RoomMateView extends HTMLElement {
   constructor() {
@@ -57,7 +62,7 @@ class RoomMateView extends HTMLElement {
     if (!any) { this.sc?.dispose(); this.sc = null; this.paint(); return this.hello(); }
     if (!this.sc) {
       try {
-        this.sc = new HouseScene(this.$(".gl"), { pads: () => this.pads(), room: () => this.room, drawn: () => this.labels(), tap: (p) => this.tap(p), hold: (p) => this.hold(p) });
+        this.sc = new HouseScene(this.$(".gl"), { pads: () => this.pads(), room: () => this.room, drawn: () => this.labels(), tap: (p) => this.tap(p), hold: (p) => this.hold(p), model: (id) => loadModel(this._h, id) });
       } catch (e) { console.error("RoomMate", e); this.$(".gl").innerHTML = `<div class="hello"><p>${this.t("webgl")}</p></div>`; return; }
     }
     if (this.floor && !this._plan.floors.some((f) => f.id === this.floor)) this.floor = null;
@@ -87,13 +92,14 @@ class RoomMateView extends HTMLElement {
     const h = this._h, placed = new Set(this._plan.floors.flatMap((f) => f.items.map((i) => i.entity).filter(Boolean))), idx = H.areaIndex(h);
     const al = (this.al = H.alarms(h, this._plan, this.now())), pw = this.look === "power" ? H.power(h, this._plan) : null; this.pw = pw; this.ppl = H.people(h, this._plan);
     this.sc?.setState({
-      heat: this.look === "heat", power: pw, people: this.ppl, instant: !!this.rp, alarm: (r) => al.some((a) => a.kind === "danger" && a.room === r), light: (i) => i.entity && H.lightState(h, i.entity), active: (i) => i.entity && H.isActive(h, i.entity), open: (o) => H.isOpen(h, o.entity), cleaning: (i) => ["cleaning", "returning"].includes(h.states[i.entity]?.state), temp: (r) => H.roomTemp(h, r)?.c,
+      cover: this.look === "cover" && { planned: this.planned !== false, live: (i) => ["recording", "streaming"].includes(h.states[i.entity]?.state) },
+      heat: this.look === "heat", power: pw, people: this.ppl, instant: !!this.rp, alarm: (r) => al.some((a) => a.kind === "danger" && a.room === r), light: (i) => i.entity && H.lightState(h, i.entity), active: (i) => i.entity && H.isActive(h, i.entity), open: (o) => H.isOpen(h, o.entity), cleaning: (i) => ["cleaning", "returning", "mowing"].includes(h.states[i.entity]?.state), temp: (r) => H.roomTemp(h, r)?.c,
       roomLight: (r) => { const L = (idx[r.area] || []).filter((e) => H.dom(e) === "light"); if (L.some((e) => placed.has(e))) return null; const on = L.find((e) => h.states[e].state === "on"); return on ? H.lightState(h, on) : null; },
     });
     this.paint(); if (this.room) this.sheet();
   }
   lightsIn(room) { // rigtige lamper i rummet, uden grupper oven i
-    const h = this._h, set = new Set(); for (const f of this._plan.floors) for (const r of f.rooms) { if (room && r.id !== room.id) continue; H.areaInfo(h, r.area).lights.forEach((e) => set.add(e)); f.items.forEach((i) => { if (i.entity && ["lamp", "floorlamp"].includes(i.kind) && i.x >= r.x && i.x <= r.x + r.w && i.y >= r.y && i.y <= r.y + r.d) set.add(i.entity); }); } return [...set].filter((e) => h.states[e]);
+    const h = this._h, set = new Set(); for (const f of this._plan.floors) for (const r of f.rooms) { if (room && r.id !== room.id) continue; H.areaInfo(h, r.area).lights.forEach((e) => set.add(e)); f.items.forEach((i) => { if (i.entity && LAMPS.includes(i.kind) && i.x >= r.x && i.x <= r.x + r.w && i.y >= r.y && i.y <= r.y + r.d) set.add(i.entity); }); } return [...set].filter((e) => h.states[e]);
   }
   paint() {
     if (!this._h || !this._plan) return; const t = this.t, h = this._h, any = this._plan.floors.some((f) => f.rooms.length), top = this.$(".top"), bot = this.$(".bot");
@@ -101,13 +107,13 @@ class RoomMateView extends HTMLElement {
     const on = this.lightsIn().filter((e) => h.states[e].state === "on").length, ops = this._plan.floors.flatMap((f) => f.openings).filter((o) => o.entity && H.isOpen(h, o.entity)), op = [...new Set(ops.map((o) => o.entity))], d = H.dinner(h);
     const dg = this.al?.filter((a) => a.kind === "danger") || [], late = this.al?.filter((a) => a.kind === "open") || [], dur = (m) => (m < 120 ? `${m} ${t("minutes")}` : `${Math.round(m / 60)} ${t("hours")}`);
     const red = dg.map((a) => `<button class="chip danger" data-x="info" data-e="${esc(a.entity)}">${icon("warn")}<span>${t(a.dc === "heat" ? "heat_dc" : a.dc)}: ${esc(a.room.name)}</span></button>`).join(""), slow = late.slice(0, 2).map((a) => `<button class="chip late" data-x="info" data-e="${esc(a.entity)}">${icon("clock")}<span>${esc(H.nameOf(h, a.entity))}: ${dur(a.min)}</span></button>`).join("");
-    const sum = this.pw ? `<button class="chip on" data-x="watt">${icon("bolt")}<span>${H.watts(h, this.pw.reduce((n, p) => n + p.w, 0))}</span></button>` : "", ed = this.canEdit && !this.rp;
+    const cv = this.coverage(), sum = cv ? `<button class="chip on" data-x="cams">${icon("camera")}<span>${Math.round(cv.all * 100)} % ${t("covered")}</span></button>${cv.planned ? `<button class="chip ${this.planned === false ? "" : "on"}" data-x="planned" aria-pressed="${this.planned !== false}">${icon(this.planned === false ? "plus" : "check")}<span>${t("planned_chip")}</span></button>` : ""}` : this.pw ? `<button class="chip on" data-x="watt">${icon("bolt")}<span>${H.watts(h, this.pw.reduce((n, p) => n + p.w, 0))}</span></button>` : "", ed = this.canEdit && !this.rp;
     const html = `<div class="scroll">${red}${sum}${slow}<button class="chip ${on ? "on" : ""}" data-x="lights">${icon("bulbs")}<span>${on} ${t(on === 1 ? "light_on" : "lights_on")}</span></button>${op.length ? `<button class="chip warn" data-x="open">${icon("door")}<span>${op.length === 1 ? esc(H.nameOf(h, op[0])) + " " + t("open") : op.length + " " + t("nopen")}</span></button>` : ""}${d ? `<button class="chip on" data-x="food" data-e="${esc(d.e)}">${icon("food")}<span>${esc(d.s)}</span></button>` : ""}</div>${ed ? `<button class="chip sq" data-x="edit" aria-label="${t("edit")}">${icon("edit")}</button>` : ""}${ed || (this.homes.length > 1 && !this.fixed && !this.rp) ? `<button class="chip sq" data-x="menu" aria-label="${t("menu")}">${icon("more")}</button>` : ""}`;
     if (html !== this.topH) top.innerHTML = this.topH = html;
     const fl = this._plan.floors, b = `${fl.length > 1 ? `<div class="seg">${[[null, t("all")], ...fl.map((f) => [f.id, f.name])].map(([id, n]) => `<button data-f="${id || ""}" aria-pressed="${this.floor === id}">${esc(n)}</button>`).join("")}</div>` : ""}`;
     if (b !== this.botH) bot.innerHTML = this.botH = b; const nar = this.rm.clientWidth < 760, hist = this._h.demo || this._h.config?.components?.includes("history"), side = this.$(".side"), sb = (k, i, l, on2) => `<button class="chip sq" data-x="${k}" aria-pressed="${on2}" aria-label="${l}" title="${l}">${icon(i)}</button>`;
     side.hidden = !!this.rp || (nar && (!!this.room || !!this.mode)); side.style.right = !nar && this.$(".sheet:not(.menu)") ? "378px" : "";
-    const sh = `${hist ? sb("replay", "clock", t("replay"), false) : ""}${this.hasPower ? sb("power", "bolt", t("power"), this.look === "power") : ""}${sb("heat", "heat", t("heat"), this.look === "heat")}`; if (sh !== this.sideH) side.innerHTML = this.sideH = sh;
+    const sh = `${hist ? sb("replay", "clock", t("replay"), false) : ""}${this.hasPower ? sb("power", "bolt", t("power"), this.look === "power") : ""}${this._plan.floors.some((f) => f.items.some((i) => i.kind === "camera")) ? sb("cover", "camera", t("cover_look"), this.look === "cover") : ""}${sb("heat", "heat", t("heat"), this.look === "heat")}`; if (sh !== this.sideH) side.innerHTML = this.sideH = sh;
     const B = (this._plan.buttons || []).filter((e) => h.states[e]), t2 = this.$(".top2"), bh = B.map((e) => `<button class="chip" data-run="${esc(e)}">${icon(H.dom(e))}<span>${esc(H.nameOf(h, e))}</span></button>`).join(""); t2.hidden = !B.length || !!this.rp || (nar && !!this.room); if (bh !== this.bH) { this.bH = bh; t2.innerHTML = `<div class="scroll">${bh}</div>`; }
     bot.hidden = !!this.rp || fl.length < 2 || (!!this.room && nar);
     const s = this.$(".scale"); s.hidden = this.look !== "heat" || !!this.rp || (!!this.room && nar); const [c0, c1] = H.heatScale(h); s.innerHTML = `${c0}<i></i>${c1}`;
@@ -119,11 +125,11 @@ class RoomMateView extends HTMLElement {
 
   topTap(e) {
     const b = e.target.closest("[data-x]"); if (!b) return; const x = b.dataset.x, h = this._h;
-    if (x === "edit") this.edit(); if (x === "menu") this.menu(); if (x === "food" || x === "info") this.info(b.dataset.e); if (x === "watt") this.list(this.t("measured"), () => H.power(this._h, this._plan).sort((p, q) => q.w - p.w).map((p) => p.entity));
+    if (x === "planned") { this.planned = this.planned === false; this.state(); this.sc.frame(this.room); } if (x === "cams") this.list(this.t("cover_look"), () => [...new Set(this._plan.floors.flatMap((f) => f.items).filter((i) => i.kind === "camera" && i.entity).map((i) => i.entity))].filter((e) => this._h.states[e])); if (x === "edit") this.edit(); if (x === "menu") this.menu(); if (x === "food" || x === "info") this.info(b.dataset.e); if (x === "watt") this.list(this.t("measured"), () => H.power(this._h, this._plan).sort((p, q) => q.w - p.w).map((p) => p.entity));
     if (x === "lights") this.list(this.t("lights_on").replace(/^./, (c) => c.toUpperCase()), () => this.lightsIn().filter((q) => this._h.states[q].state === "on"), true);
     if (x === "open") this.list(this.t("nopen").replace(/^./, (c) => c.toUpperCase()), () => [...new Set(this._plan.floors.flatMap((f) => f.openings).filter((o) => o.entity && H.isOpen(this._h, o.entity)).map((o) => o.entity))]); void h;
   }
-  botTap(e) { const f = e.target.closest("[data-f]"), x = e.target.closest("[data-x]"); if (f) { this.floor = f.dataset.f || null; this.leave(true); this.sc.show(this.floor); this.paint(); } else if (x?.dataset.x === "replay") this.startReplay(); else if (x) { this.look = this.look === x.dataset.x ? null : x.dataset.x; this.state(); } }
+  botTap(e) { const f = e.target.closest("[data-f]"), x = e.target.closest("[data-x]"); if (f) { this.floor = f.dataset.f || null; this.leave(true); this.sc.show(this.floor); this.paint(); } else if (x?.dataset.x === "replay") this.startReplay(); else if (x) { const was = this.look; this.look = was === x.dataset.x ? null : x.dataset.x; this.state(); if (was === "cover" || this.look === "cover") this.sc.frame(this.room); } }
   async runButton(e) { try { await this._h.callService(H.dom(e), "turn_on", {}, { entity_id: e }); this.toast(`${H.nameOf(this._h, e)}: ${this.t("started")}`); } catch (x) { console.warn("RoomMate", x); this.toast(this.t("failed")); } }
 
   /* ----- afspil dagen ----- */
@@ -160,7 +166,7 @@ class RoomMateView extends HTMLElement {
     if (this.mode) { title = this.mode.title; list = this.mode.get(); } else {
       const r = this._plan.floors.flatMap((f) => f.rooms.map((q) => [f, q])).find(([, q]) => q.id === this.room); if (!r) return this.leave(); const [f, q] = r; title = q.name; const T = H.roomTemp(h, q); if (T) sub = H.deg(h, T.v);
       const inRoom = [...f.items, ...f.openings].filter((o) => o.entity && o.x >= q.x - 0.1 && o.x <= q.x + q.w + 0.1 && o.y >= q.y - 0.1 && o.y <= q.y + q.d + 0.1).map((o) => o.entity);
-      list = [...new Set([...inRoom, ...(H.areaIndex(h)[q.area] || [])])].filter((e) => h.states[e] && !q.hide?.includes(e)); const ord = ["light", "switch", "cover", "climate", "media_player", "vacuum", "fan", "humidifier", "lock", "binary_sensor", "sensor"]; list.sort((a, b) => ord.indexOf(H.dom(a)) - ord.indexOf(H.dom(b)));
+      list = [...new Set([...inRoom, ...(H.areaIndex(h)[q.area] || [])])].filter((e) => h.states[e] && !q.hide?.includes(e)); const ord = ["light", "camera", "lawn_mower", "switch", "cover", "climate", "media_player", "vacuum", "fan", "humidifier", "lock", "binary_sensor", "sensor"]; list.sort((a, b) => ord.indexOf(H.dom(a)) - ord.indexOf(H.dom(b)));
     }
     if (!el) { el = document.createElement("section"); el.className = "sheet"; this.rm.appendChild(el); this.bind(el); }
     const L = this.mode ? (this.mode.off ? list : []) : list.filter((e) => H.dom(e) === "light"), on = L.some((e) => h.states[e].state === "on");
@@ -183,19 +189,27 @@ class RoomMateView extends HTMLElement {
       if (ev.target.matches("input")) return; const a = ev.target.closest("[data-a]")?.dataset.a, e = ev.target.closest("[data-e]")?.dataset.e; if (!a) return; const s = this._h.states[e];
       if (a === "back") return this.mode ? this.leave(true) : this.leave(); if (a === "off" || a === "on") return this.lights(this.list_, a === "on");
       const step = s?.attributes.target_temp_step || 0.5;
-      ({ toggle: async () => { const lamp = this._plan.floors.some((f) => f.items.some((i) => i.entity === e && ["lamp", "floorlamp"].includes(i.kind))); if (H.dom(e) === "switch" && s.state === "on" && !lamp && !(await ask(this.rm, `${H.nameOf(this._h, e)}: ${this.t("ask_off")}`, this.t, this.t("turn_off_room")))) return; this.toggle(e); }, more: () => this.info(e), mp: () => this.call("media_player", "media_play_pause", {}, e), vs: () => this.call("vacuum", "start", {}, e), vp: () => this.call("vacuum", "pause", {}, e), vh: () => this.call("vacuum", "return_to_base", {}, e), cu: () => this.call("cover", "open_cover", {}, e), cs: () => this.call("cover", "stop_cover", {}, e), cd: () => this.call("cover", "close_cover", {}, e), "t-": () => this.call("climate", "set_temperature", { temperature: s.attributes.temperature - step }, e), "t+": () => this.call("climate", "set_temperature", { temperature: s.attributes.temperature + step }, e) })[a]?.();
+      ({ toggle: async () => { const lamp = this._plan.floors.some((f) => f.items.some((i) => i.entity === e && LAMPS.includes(i.kind))); if (H.dom(e) === "switch" && s.state === "on" && !lamp && !(await ask(this.rm, `${H.nameOf(this._h, e)}: ${this.t("ask_off")}`, this.t, this.t("turn_off_room")))) return; this.toggle(e); }, more: () => this.info(e), mp: () => this.call("media_player", "media_play_pause", {}, e), vs: () => this.call("vacuum", "start", {}, e), vp: () => this.call("vacuum", "pause", {}, e), vh: () => this.call("vacuum", "return_to_base", {}, e), cu: () => this.call("cover", "open_cover", {}, e), cs: () => this.call("cover", "stop_cover", {}, e), cd: () => this.call("cover", "close_cover", {}, e), "t-": () => this.call("climate", "set_temperature", { temperature: s.attributes.temperature - step }, e), "t+": () => this.call("climate", "set_temperature", { temperature: s.attributes.temperature + step }, e) })[a]?.();
     });
     el.addEventListener("input", (ev) => { if (ev.target.matches("input[type=range]")) this.sliding = true; });
     for (const n of ["pointerup", "pointercancel", "touchend"]) el.addEventListener(n, () => setTimeout(() => { if (this.sliding) { this.sliding = false; this.sheet(); } }, 400));
     el.addEventListener("change", (ev) => { const e = ev.target.closest("[data-e]")?.dataset.e, v = +ev.target.value; this.sliding = false; if (ev.target.dataset.r === "bri") this.call("light", "turn_on", { brightness_pct: v }, e); else this.call("media_player", "volume_set", { volume_level: v / 100 }, e); });
   }
 
+  coverage() { // hvor meget af hvert rum kameraerne kan se
+    if (this.look !== "cover" || !this._plan) return (this.cv = null); const by = new Map(); let seen = 0, area = 0, n = 0, planned = 0;
+    for (const f of this._plan.floors) {
+      const C = f.items.filter((i) => i.kind === "camera"); planned += C.filter((i) => i.planned).length; const L = C.filter((i) => !i.planned || this.planned !== false), P = L.map((i) => sight(f, i, (o) => H.isOpen(this._h, o.entity))); n += L.length;
+      for (const r of f.rooms) { const q = covered(r, P); by.set(r, q); seen += q * r.w * r.d; area += r.w * r.d; }
+    } return (this.cv = { by, n, planned, all: area ? seen / area : 0 });
+  }
   makeLabels() {
     const h = this._h, box = this.$(".labels"); if (!this.sc) return (box.innerHTML = ""); this.tags = []; let html = "";
     for (const f of this.sc.floors) {
-      for (const r of f.fl.rooms) { const T = this.pw ? null : H.roomTemp(h, r); html += `<div class="lb">${esc(r.name)}${T ? `<b>${H.deg(h, T.v)}</b>` : ""}</div>`; this.tags.push({ f, x: r.x + r.w / 2, y: r.y + r.d / 2, h: 0, room: r }); }
+      for (const r of f.fl.rooms) { const T = this.pw || this.cv ? null : H.roomTemp(h, r), q = this.cv?.by.get(r); html += `<div class="lb">${esc(r.name)}${q != null ? `<b>${Math.round(q * 100)} %</b>` : ""}${T ? `<b>${H.deg(h, T.v)}</b>` : ""}</div>`; this.tags.push({ f, x: r.x + r.w / 2, y: r.y + r.d / 2, h: 0, room: r }); }
       for (const o of f.fl.openings) if (o.entity && H.isOpen(h, o.entity)) { html += `<div class="pin ${this.al?.some((a) => a.opening === o.id) ? "late" : ""}">${icon(o.type === "window" ? "window" : "door")}</div>`; this.tags.push({ f, x: o.x, y: o.y, h: WALL_H + 0.25 }); }
     }
+    if (this.cv) for (const f of this.sc.floors) for (const c of f.cams) if (!c.it.planned || this.planned !== false) { html += `<div class="pin" style="background:${c.it.planned ? "#2a55c8" : "#a86f08"}">${icon("camera")}</div>`; this.tags.push({ f, x: c.it.x, y: c.it.y, h: c.y + 0.1 }); }
     for (const p of this.pw || []) if (p.w >= 1) { html += `<div class="lb pw">${H.watts(h, p.w)}</div>`; this.tags.push({ f: this.sc.floors.find((f) => f.fl === p.f), x: p.x, y: p.y, h: 0.9 }); }
     const F0 = this.sc.floors[0], who = (this.ppl || []).map((p, i) => [p, F0?.spots?.[i]]).filter(([, q]) => q); // ét skilt til alle, der er hjemme
     if (who.length) { const m = (k) => who.reduce((n, [, q]) => n + q[k], 0) / who.length; html += `<div class="lb who">${esc(who.map(([p]) => p.name).join(" · "))}</div>`; this.tags.push({ f: F0, x: m("x"), y: m("y"), h: 1.15, soft: true }); }
@@ -220,7 +234,7 @@ class RoomMateView extends HTMLElement {
     const list = this.fixed ? "" : `<h3>${t("homes")}</h3>${this.homes.map((h) => `<button class="mi" data-go="${esc(h.id)}" aria-current="${h.id === this.homeId}">${icon("home")}<span>${esc(h.name)}</span>${h.id === this.homeId ? icon("check") : ""}</button>`).join("")}`;
     const make = this.canEdit && !this.fixed ? `<form class="nw"><input type="text" data-new maxlength="60" placeholder="${t("new_home")}" aria-label="${t("new_home")}" value="${esc(typed)}"><button class="btn">${icon("plus")}${t("create")}</button></form>` : "";
     const mine = !this.canEdit || !H0 ? "" : `<h3>${t("this_home")}</h3><div style="padding:4px 8px"><input type="text" data-name maxlength="60" aria-label="${t("home_name")}" value="${esc(H0.name)}"></div><div class="mi"><span>${t("in_sidebar")}</span><button class="sw" role="switch" data-a="side" aria-checked="${H0.sidebar}" aria-label="${t("in_sidebar")}"></button></div>
-      ${H0.plan?.site?.year ? `<p class="nt" style="padding:0 8px 6px">${[`${t("built")} ${H0.plan.site.year}`, H0.plan.site.living && `${H0.plan.site.living} ${t("living_area")}`].filter(Boolean).join(" · ")}</p>` : ""}${drawn ? it("buttons", "run", t("buttons")) : ""}
+      ${H0.plan?.site?.year ? `<p class="nt" style="padding:0 8px 6px">${[`${t("built")} ${H0.plan.site.year}`, H0.plan.site.living && `${H0.plan.site.living} ${t("living_area")}`].filter(Boolean).join(" · ")}</p>` : ""}${drawn ? it("buttons", "run", t("buttons")) : ""}${this._h.demo ? "" : it("models", "cube", t("models"))}
       <h3>${t("start_over")}</h3>${it("build", "build", t("build"))}${it("import", "file", t("import"))}${it("site", "compass", t("site"))}${drawn ? it("clear", "edit", t("clear")) : ""}${H0.previous ? it("restore", "restore", t("restore")) : ""}${this.trash?.length ? it("undelete", "restore", `${t("undelete")}: ${esc(this.trash.join(", "))}`) : ""}
       ${drawn && !this._h.demo ? `<h3>${t("file")}</h3>${it("export", "save", t("export"))}${it("image", "image", t("export_img"))}` : ""}<h3>${t("danger")}</h3>${it("delete", "del", t("del_home"), "r")}${this.homes.length > 1 && !this.fixed ? it("reset", "del", t("del_all"), "r") : ""}`;
     el.innerHTML = `<header><h2 style="padding-left:12px">RoomMate</h2><button class="ib" data-a="close" aria-label="${t("back")}">${icon("close")}</button></header><div class="rows">${list}${make}${mine}</div>`;
@@ -231,7 +245,7 @@ class RoomMateView extends HTMLElement {
       const go = e.target.closest("[data-go]")?.dataset.go, a = e.target.closest("[data-a]")?.dataset.a;
       if (go) { this.shut(); return this.go(go); } if (a === "close") return this.shut(); if (a === "side") return this.act("update", { sidebar: !this.home.sidebar }); if (!a) return;
       this.shut();
-      if (a === "build") areaPicker(this.rm, this._h, t, (p) => this.replace(p), this._plan.site); if (a === "site") this.siteDialog(); if (a === "buttons") this.buttonDialog(); if (a === "import") this.pickFile(); if (a === "export") this.download(); if (a === "image") this.picture();
+      if (a === "build") areaPicker(this.rm, this._h, t, (p) => this.replace(p), this._plan.site); if (a === "site") this.siteDialog(); if (a === "buttons") this.buttonDialog(); if (a === "models") this.modelDialog(); if (a === "import") this.pickFile(); if (a === "export") this.download(); if (a === "image") this.picture();
       if (a === "restore" || a === "undelete") if (await this.act(a)) this.toast(t("restored"));
       if (a === "clear" && (await ask(this.rm, t("ask_clear"), t, t("clear_yes"), t("can_restore")))) { if (await this.store({ ...emptyPlan(), weather: this._plan.weather, north: this._plan.north }, true)) this.edit(); }
       if (a === "delete" && (await ask(this.rm, t("ask_del"), t, t("del_yes"), drawn ? t("can_restore") : ""))) { const own = location.pathname.startsWith(`/roommate-${this.homeId}`); if (await this.act("delete")) { this.toast(t("deleted")); if (own) { history.replaceState(null, "", "/roommate"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } })); } } }
@@ -275,9 +289,20 @@ class RoomMateView extends HTMLElement {
   async edit(picture) {
     if (this.ed || this.opening) return; this.opening = true; const plan = await this.full(); this.opening = false; if (!plan || this.ed) return;
     this.leave(true); this.rev = this.home?.rev;
-    this.ed = new Editor(this.rm, { plan, hass: this._h, t: this.t, floor: this.floor, picture, toast: (s) => this.toast(s), save: async (p) => { if (!(await this.store(p))) return false; this._plan = p; return true; }, close: () => { this.ed.remove(); this.ed = null; this.rev = null; this.go(this.homeId); this.mount(); } }); this.run();
+    this.ed = new Editor(this.rm, { plan, hass: this._h, t: this.t, floor: this.floor, picture, toast: (s) => this.toast(s), api: (w, d) => this.api(w, d), things: things(), save: async (p) => { if (!(await this.store(p))) return false; this._plan = p; return true; }, close: () => { this.ed.remove(); this.ed = null; this.rev = null; this.go(this.homeId); this.mount(); } }); this.run();
   }
 
+  async modelDialog() { // hentede modeller, hvem der har lavet dem, og dem en indlæst plan mangler
+    const t = this.t, r = await this.act("models", { do: "list" }); if (!r) return; const used = new Map(this.homes.flatMap((h) => h.plan?.floors || []).concat(this._plan.floors).flatMap((f) => f.items).filter((i) => i.model).map((i) => [i.model, i.name])), d = document.createElement("div"); d.className = "hello"; d.style.zIndex = 8; let L = r.models;
+    const show = () => {
+      const miss = [...used].filter(([id]) => !L.some((m) => m.id === id)), mb = L.reduce((n, m) => n + (m.size || 0), 0) / 1e6;
+      d.innerHTML = `<div><h2>${t("models")}</h2><p>${t(L.length || miss.length ? "models_txt" : "models_none")}${L.length ? ` ${mb.toLocaleString(t.lang, { maximumFractionDigits: 1 })} MB.` : ""}</p>${miss.map(([id, n]) => `<div class="mi">${icon("warn")}<span>${esc(n || id)}<small>${t("model_missing")}</small></span>${/^up-/.test(id) ? "" : `<button class="btn" data-get="${esc(id)}">${t("model_get")}</button>`}</div>`).join("")}${L.map((m) => `<div class="mi">${icon("cube")}<span>${esc(m.name)}<small>${/^https:/.test(m.url) ? `<a href="${esc(m.url)}" target="_blank" rel="noreferrer">${esc([m.author, m.license, m.source].filter(Boolean).join(" · "))}</a>` : ""}${used.has(m.id) ? ` ${t("in_use")}` : ""}</small></span>${used.has(m.id) ? "" : `<button class="ib" data-rm="${esc(m.id)}" aria-label="${t("del")} ${esc(m.name)}">${icon("del")}</button>`}</div>`).join("")}<div class="acts"><button class="btn" data-n>${t("back")}</button></div></div>`;
+    }; show(); this.rm.appendChild(d); let got = false;
+    d.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return; const { get, rm } = b.dataset; if ("n" in b.dataset) { d.remove(); if (got) this.mount(); return; } b.disabled = true;
+      if (rm) { const q = await this.act("models", { do: "delete", model: rm }); if (q) { L = q.models; forget(rm); } } if (get) { try { await this.api("models", { do: "fetch", model: get }); got = true; L = (await this.api("models", { do: "list" })).models; } catch (x) { console.warn("RoomMate", x); this.toast(t(/key/.test(x?.message) ? "model_key" : "model_err")); } } show();
+    };
+  }
   buttonDialog() {
     const t = this.t, h = this._h, on = new Set(this._plan.buttons || []), L = Object.keys(h.states).filter((e) => /^(script|scene)\./.test(e) && !h.entities?.[e]?.hidden).sort((a, b) => on.has(b) - on.has(a) || H.nameOf(h, a).localeCompare(H.nameOf(h, b))), d = document.createElement("div"); d.className = "hello"; d.style.zIndex = 8;
     d.innerHTML = `<div><h2>${t("buttons")}</h2><p>${t(L.length ? "buttons_txt" : "buttons_none")}</p>${L.length > 8 ? `<input type="search" placeholder="${t("search")}" aria-label="${t("search")}">` : ""}${L.map((e) => `<label class="ck"><input type="checkbox" value="${esc(e)}" ${on.has(e) ? "checked" : ""}><span>${esc(H.nameOf(h, e))}</span></label>`).join("")}<div class="acts" style="position:sticky;bottom:-20px;background:#1b1816;padding:12px 0">${L.length ? `<button class="btn p" data-ok>${t("save")}</button>` : ""}<button class="btn" data-n>${t("cancel")}</button></div></div>`;

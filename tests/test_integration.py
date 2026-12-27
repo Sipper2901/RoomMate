@@ -15,9 +15,9 @@ ROOM = {"id": "r1", "name": "Stue", "x": 0, "y": 0, "w": 4, "d": 5}
 PLAN = {"v": 1, "floors": [{"id": "f", "name": "1", "rooms": [ROOM], "openings": [], "items": []}]}
 
 
-async def _setup(hass):
+async def _setup(hass, entry=None):
     assert await async_setup_component(hass, "http", {})
-    entry = MockConfigEntry(domain="roommate", data={})
+    entry = entry or MockConfigEntry(domain="roommate", data={})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

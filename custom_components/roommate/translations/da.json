@@ -11,12 +11,17 @@
     "step": {
       "init": {
         "title": "Nøgler (valgfrit)",
-        "description": "RoomMate virker uden. Med en gratis nøgle fra Datafordeleren kan byggeår, areal og etager hentes fra BBR. Opret en bruger og et IT-system med API-nøgle på administration.datafordeler.dk. Nøglen bliver i din Home Assistant.",
+        "description": "RoomMate virker uden nøgler. De giver flere 3D-modeller og oplysninger fra BBR, og de bliver i din Home Assistant.",
         "data": {
+          "sketchfab_key": "API-nøgle til Sketchfab (3D-modeller, også af kendte mærker)",
+          "polypizza_key": "API-nøgle til Poly Pizza (enkle 3D-modeller)",
           "bbr_key": "API-nøgle til Datafordeleren (BBR)",
           "address_token": "Egen nøgle til Adressevælgeren"
         },
         "data_description": {
+          "sketchfab_key": "Gratis. Opret en bruger på sketchfab.com. Nøglen (API token) står under Settings → Password & API.",
+          "polypizza_key": "Gratis. Opret en bruger på poly.pizza, og hent nøglen på poly.pizza/settings/api.",
+          "bbr_key": "Gratis. Opret en bruger og et IT-system med API-nøgle på administration.datafordeler.dk.",
           "address_token": "Lad feltet stå tomt. Det bruges kun, hvis den fælles nøgle en dag holder op med at virke."
         }
       }

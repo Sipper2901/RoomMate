@@ -19,7 +19,7 @@
 
 </p>
 
-<table align="center"><tr><td align="center"><img src="docs/rum-en.webp" width="200" alt="Control a room"><br><sub><b>Control a room</b></sub></td><td align="center"><img src="docs/tegn-en.webp" width="200" alt="Draw on your phone"><br><sub><b>Draw on your phone</b></sub></td><td align="center"><img src="docs/varme-en.webp" width="200" alt="See the heat"><br><sub><b>See the heat</b></sub></td><td align="center"><img src="docs/jul-en.webp" width="200" alt="Christmas time"><br><sub><b>Christmas time</b></sub></td></tr><tr><td align="center" colspan="2"><img src="docs/strom-en.webp" width="200" alt="See the power"><br><sub><b>See the power</b></sub></td><td align="center" colspan="2"><img src="docs/afspil-en.webp" width="200" alt="Replay the day"><br><sub><b>Replay the day</b></sub></td></tr></table>
+<table align="center"><tr><td align="center"><img src="docs/rum-en.webp" width="200" alt="Control a room"><br><sub><b>Control a room</b></sub></td><td align="center"><img src="docs/tegn-en.webp" width="200" alt="Draw on your phone"><br><sub><b>Draw on your phone</b></sub></td><td align="center"><img src="docs/katalog-en.webp" width="200" alt="119 pieces of furniture"><br><sub><b>119 pieces of furniture</b></sub></td><td align="center"><img src="docs/kamera-en.webp" width="200" alt="What do the cameras see?"><br><sub><b>What do the cameras see?</b></sub></td></tr><tr><td align="center"><img src="docs/varme-en.webp" width="200" alt="See the heat"><br><sub><b>See the heat</b></sub></td><td align="center"><img src="docs/strom-en.webp" width="200" alt="See the power"><br><sub><b>See the power</b></sub></td><td align="center"><img src="docs/afspil-en.webp" width="200" alt="Replay the day"><br><sub><b>Replay the day</b></sub></td><td align="center"><img src="docs/jul-en.webp" width="200" alt="Dressed for Christmas"><br><sub><b>Dressed for Christmas</b></sub></td></tr></table>
 
 > **Status: first version.** Tried in only a few homes so far. Bugs and ideas are welcome in [Issues](https://github.com/Sipper2901/RoomMate/issues).
 
@@ -44,6 +44,14 @@
 🌙 **Buttons.** Put your scenes and scripts above the home. With *Good night* the lights go out as a wave through the rooms.
 
 ✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. All your devices are in a list, and *Add them all* puts them in the right rooms.
+
+🛋️ **119 pieces of furniture and things.** Sofas, kitchen, bathroom, workshop, garden, cars and bikes, with wood, fabric, leather and metal that look the part. Pick a colour and see it right away. Small things place themselves on top of the table.
+
+<p align="center"><img src="docs/ting.webp" width="640" alt="A selection of the furniture"></p>
+
+🔎 **Get 3D models, including well-known brands.** Search right inside RoomMate, for example *IKEA shelf*, and add the model with one tap. *Change look* on a lamp or speaker searches for the device's own brand, and you can still control it. You can also upload your own GLB file.
+
+📷 **See what your cameras cover.** Set angle and range, and drag the dot to turn the camera. The view stops at the walls, and every room shows how much of it is covered. Add planned cameras before you buy them.
 
 📐 **Use your floor plan.** Import a picture of it and tap *Find the rooms*. Get your home back out as a RoomMate file or as an ordinary floor plan with measurements.
 
@@ -91,6 +99,20 @@ home: Summer house    # optional: always show this home
 
 In a view of the type *Panel* the card fills the screen.
 
+## 3D models
+
+You find them under **the pencil → Thing → Get 3D**. Your Home Assistant downloads them and keeps them in the `roommate/models` folder.
+
+| Library | Contents | Key |
+|---|---|---|
+| [Poly Haven](https://polyhaven.com) | Realistic furniture and things, free to use | None |
+| [Sketchfab](https://sketchfab.com) | A large selection made by users, including well-known brands | Free |
+| [Poly Pizza](https://poly.pizza) | Simple, light models | Free |
+
+Add the keys under **Settings → Devices & services → RoomMate → Configure**. On sketchfab.com it is called *API token* and is under *Settings → Password & API*.
+
+RoomMate contains no branded products. The models are made by users of those sites, and each has its own licence. You can see it, and who made the model, on the thing itself and under **⋯ → 3D models**. Some are for private use only, so check the licence before you share pictures of your home.
+
 ## Build year and area from BBR (optional, Denmark)
 
 1. Create a user at [administration.datafordeler.dk](https://administration.datafordeler.dk) and make an IT system with an API key. It is free.
@@ -104,11 +126,13 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 ## Good to know
 
 - Only administrators can change the home. Everyone at home can view it and control devices.
-- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you tap *Search* under *Get the home's size and direction*. Then the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
+- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
 - The warnings don't replace a real smoke alarm. They only show while RoomMate is open, so also set up a phone notification in Home Assistant.
 - Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
 - Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
 - A RoomMate file holds room names, devices and any floor plan photo. Think about who you share it with.
+- Camera coverage is worked out from the numbers you set. Furniture, height and darkness aren't included, so treat it as an estimate.
+- A RoomMate file doesn't contain the 3D models themselves. If you import it in another Home Assistant, you can get them again under **⋯ → 3D models**.
 - Locks and garage doors open Home Assistant's own dialog, so a stray tap doesn't unlock anything. A smart plug asks before it is turned off.
 
 ## Limitations
@@ -116,6 +140,7 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 - Rooms are rectangles. Make an L-shaped room from two rooms with an *Opening* between them.
 - *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting. PDF can't be read, but a screenshot can.
 - Walls are cut away so you can see in. There is no roof.
+- Large 3D models can make the home slow on an older phone. Models over 40 MB are refused, and Draco-compressed files can't be read.
 - The robot vacuum moves around the room while cleaning, but not along its real route.
 
 ## Development

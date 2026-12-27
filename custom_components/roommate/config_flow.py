@@ -9,7 +9,13 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
-from .const import CONF_ADDRESS_TOKEN, CONF_BBR_KEY, DOMAIN
+from .const import (
+    CONF_ADDRESS_TOKEN,
+    CONF_BBR_KEY,
+    CONF_POLYPIZZA_KEY,
+    CONF_SKETCHFAB_KEY,
+    DOMAIN,
+)
 
 SECRET = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -31,14 +37,17 @@ class RoomMateConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class RoomMateOptions(OptionsFlow):
-    """Egne nøgler til BBR og adresser."""
+    """Egne nøgler til 3D-modeller, BBR og adresser."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             keys = {k: v.strip() for k, v in user_input.items() if v and v.strip()}
             return self.async_create_entry(data=keys)
         schema = vol.Schema(
-            {vol.Optional(CONF_BBR_KEY): SECRET, vol.Optional(CONF_ADDRESS_TOKEN): SECRET}
+            {
+                vol.Optional(k): SECRET
+                for k in (CONF_SKETCHFAB_KEY, CONF_POLYPIZZA_KEY, CONF_BBR_KEY, CONF_ADDRESS_TOKEN)
+            }
         )
         return self.async_show_form(
             step_id="init",

@@ -19,7 +19,15 @@ DRAW = "()=>{for(let i=0;i<12;i++)v.sc.step(.1);v.sc.render()}"
 SHOTS = {
     "rum": ("season=off", "()=>v.enter('stue')"),
     "tegn": ("", "()=>v.edit()"),
-    "varme": ("day=1&season=off", "()=>{v.floor='f1';v.sc.show('f1');v.heat=true;v.state()}"),
+    "varme": ("day=1&season=off", "()=>{v.floor='f1';v.sc.show('f1');v.look='heat';v.state()}"),
+    "katalog": (
+        "",
+        "async()=>{await v.edit();v.ed.fi=0;v.ed.tab='fur';v.ed.panel('thing')}",
+    ),
+    "kamera": (
+        "day=1&season=off&plain=1",
+        "()=>{v.floor='f0';v.sc.show('f0');v.look='cover';v.state();v.sc.frame(null,true)}",
+    ),
     "jul": ("season=christmas", None),
     "strom": ("season=off", "()=>{v.look='power';v.state()}"),
     "afspil": (
@@ -83,7 +91,7 @@ async def main():
                 if js:
                     await pg.evaluate(js)
                     await pg.wait_for_timeout(300)
-                if name != "tegn":
+                if name not in ("tegn", "katalog"):
                     await pg.evaluate(STOP)
                     await pg.evaluate(DRAW)
                 (await png(pg)).save(ROOT / f"docs/{name}{end}.webp", quality=84)
