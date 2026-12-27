@@ -377,3 +377,12 @@ export function placeDevice(floor, r, kind, entity) {
   floor.items.push(it);
   return it;
 }
+
+// Pladser lige inden for hoveddøren, hvor dem, der er hjemme, kan stå
+export function doorSpots(floor, n) {
+  const ext = wallLines(floor).filter((w) => w.ext), doors = floor.openings.filter((o) => o.type === "door").map((o) => ({ o, w: ext.find((w) => onWall(w, o)) })).filter((d) => d.w);
+  const inner = ({ o, w }) => (o.dir === "h" ? [o.x, o.y - w.ext * 0.75] : [o.x - w.ext * 0.75, o.y]), rank = (d) => { const r = roomAt(floor, ...inner(d)); return r?.kind === "hall" ? 0 : r && !r.outdoor ? 1 : 2; };
+  const d = doors.sort((a, b) => rank(a) - rank(b))[0], r = d ? roomAt(floor, ...inner(d)) : floor.rooms.find((q) => q.kind === "hall") || floor.rooms.find((q) => !q.outdoor); if (!r) return [];
+  const [cx, cy] = d ? inner(d) : [r.x + r.w / 2, r.y + r.d / 2], h = !d || d.o.dir === "h", lim = (v, a, b) => Math.min(Math.max(v, a + 0.3), b - 0.3);
+  return Array.from({ length: n }, (_, i) => { const s = (i % 4) * 0.46 - (Math.min(n, 4) - 1) * 0.23, b = Math.floor(i / 4) * 0.5; return { x: r2(lim(cx + (h ? s : -(d?.w.ext || 1) * b), r.x, r.x + r.w)), y: r2(lim(cy + (h ? -(d?.w.ext || 1) * b : s), r.y, r.y + r.d)) }; });
+}

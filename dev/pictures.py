@@ -21,6 +21,12 @@ SHOTS = {
     "tegn": ("", "()=>v.edit()"),
     "varme": ("day=1&season=off", "()=>{v.floor='f1';v.sc.show('f1');v.heat=true;v.state()}"),
     "jul": ("season=christmas", None),
+    "strom": ("season=off", "()=>{v.look='power';v.state()}"),
+    "afspil": (
+        "season=off",
+        "async()=>{await v.startReplay();v.rp.play=false;const d=new Date(v.rp.data.start);"
+        "const h=d.getHours()+d.getMinutes()/60;v.rp.t=v.rp.data.start+((20.2-h+24)%24)*36e5;v.showTime()}",
+    ),
 }
 LAMPS = [
     "light.koekken",

@@ -82,3 +82,32 @@ test("enheder sættes ind med ét tryk", () => {
   f.openings.push({ id: "z", type: "window", ...placeOnWall(nearestWall(f, 0, 2), 0.6) }); const k = f.openings.length;
   placeDevice(f, r, "window", "binary_sensor.v2"); assert.equal(f.openings.length, k, "et vindue uden sensor får den");
 });
+
+const S = (state, a = {}, min = 0) => ({ state, attributes: a, last_changed: new Date(Date.UTC(2026, 11, 27, 12) - min * 6e4).toISOString() });
+const world = () => ({
+  plan: { floors: [{ id: "f", rooms: [{ ...room("k", 0, 0, 4, 4), area: "k", kind: "kitchen" }, { ...room("h", 4, 0, 2, 4), area: "h", kind: "hall" }], openings: [{ id: "o", type: "door", dir: "h", x: 5, y: 0, w: 0.9, entity: "binary_sensor.d" }], items: [{ id: "i", kind: "dishwasher", x: 1, y: 1, entity: "switch.o" }] }] },
+  hass: { language: "da", areas: {}, devices: { d1: { area_id: "k" } }, entities: { "switch.o": { device_id: "d1" }, "sensor.o": { device_id: "d1" }, "sensor.x": { area_id: "k" }, "binary_sensor.v": { area_id: "k" }, "binary_sensor.d": { area_id: "h" } },
+    states: { "switch.o": S("on"), "sensor.o": S("1.5", { device_class: "power", unit_of_measurement: "kW" }), "sensor.x": S("unavailable", { device_class: "power", unit_of_measurement: "W" }), "binary_sensor.v": S("on", { device_class: "moisture" }), "binary_sensor.d": S("on", { device_class: "door" }, 20), "person.a": S("home", { friendly_name: "Ida Jensen" }), "person.b": S("not_home", { friendly_name: "Karl" }) } },
+});
+test("vand og en dør, der står åben længe, giver advarsel", async () => {
+  const H = await import("../src/ha.js"), { plan, hass } = world(), now = new Date(Date.UTC(2026, 11, 27, 12));
+  const a = H.alarms(hass, plan, now); assert.deepEqual(a.map((x) => [x.kind, x.entity]), [["danger", "binary_sensor.v"], ["open", "binary_sensor.d"]]); assert.equal(a[1].min, 20);
+  assert.equal(H.alarms(hass, { ...plan, openMin: 30 }, now).length, 1); assert.equal(H.alarms(hass, { ...plan, openMin: 0 }, now).length, 1);
+});
+test("strøm sættes på den ting, måleren hører til, og kW regnes om", async () => {
+  const H = await import("../src/ha.js"), { plan, hass } = world(), p = H.power(hass, plan);
+  assert.equal(p.length, 1); assert.equal(p[0].w, 1500); assert.equal(p[0].item.id, "i"); assert.equal(H.watts(hass, 1500), "1,5 kW"); assert.equal(H.watts(hass, 96.4), "96 W");
+});
+test("kun dem, der er hjemme, vises, og de står inden for døren", async () => {
+  const H = await import("../src/ha.js"), { doorSpots } = await import("../src/plan.js"), { plan, hass } = world(), f = plan.floors[0];
+  assert.deepEqual(H.people(hass, plan).map((p) => p.name), ["Ida"]); assert.equal(H.people(hass, { ...plan, people: false }).length, 0);
+  for (const n of [1, 2, 6]) { const L = doorSpots(f, n); assert.equal(L.length, n); for (const q of L) assert.ok(q.x > 4 && q.x < 6 && q.y > 0 && q.y < 4); }
+  assert.equal(doorSpots({ rooms: [], openings: [], items: [] }, 2).length, 0);
+});
+test("afspilning finder den rigtige tilstand på et tidspunkt", async () => {
+  const { Replay, sunAt } = await import("../src/replay.js"), b = { "light.a": S("off", { friendly_name: "A" }) }, r = new Replay({ "light.a": [{ s: "off", a: {}, lu: 100 }, { s: "on", a: { brightness: 9 }, lu: 200 }, { s: "off", lu: 300 }], "light.gone": [{ s: "on", lu: 100 }] }, b, 50e3, 400e3, { lat: 55.7, lon: 12.5 });
+  assert.equal(r.at(60e3)["light.a"].state, "unknown"); assert.equal(r.at(199e3)["light.a"].state, "off"); const on = r.at(250e3)["light.a"]; assert.equal(on.state, "on"); assert.equal(on.attributes.brightness, 9); assert.equal(on.attributes.friendly_name, "A"); assert.equal(+new Date(on.last_changed), 200e3); assert.equal(r.at(399e3)["light.a"].state, "off"); assert.equal(r.at(250e3)["light.gone"], undefined);
+  const A = r.activity(["light.a"], 7); assert.ok(A[3] === 1 && A[6] === 0);
+  const noon = sunAt(new Date(Date.UTC(2026, 5, 21, 11, 12)), 55.7, 12.5), night = sunAt(new Date(Date.UTC(2026, 11, 21, 23)), 55.7, 12.5); assert.ok(Math.abs(noon.elevation - 57.7) < 0.5 && Math.abs(noon.azimuth - 180) < 3, JSON.stringify(noon)); assert.ok(night.elevation < -50);
+  const eve = sunAt(new Date(Date.UTC(2026, 5, 21, 18)), 55.7, 12.5); assert.ok(eve.azimuth > 270 && eve.azimuth < 320);
+});

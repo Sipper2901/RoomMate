@@ -17,9 +17,15 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
-from . import building
+from . import address, building
 from .const import (
+    ADDRESS_TOKEN,
+    ADDRESS_URL,
+    BBR_URL,
+    CONF_ADDRESS_TOKEN,
+    CONF_BBR_KEY,
     DOMAIN,
     OVERPASS_URL,
     PANEL_URL,
@@ -46,8 +52,10 @@ class HomeStore(Store[dict[str, Any]]):
 class RoomMate:
     """Husene og deres punkter i sidemenuen."""
 
-    def __init__(self, hass: HomeAssistant, url: str) -> None:
+    def __init__(self, hass: HomeAssistant, url: str, entry: ConfigEntry, version: str) -> None:
         self.hass = hass
+        self.entry = entry
+        self.agent = f"RoomMate/{version} (+https://github.com/Sipper2901/RoomMate)"
         self.url = url
         self.homes = Homes(None)
         self._store = HomeStore(hass, STORAGE_VERSION, STORAGE_KEY)
@@ -90,6 +98,49 @@ class RoomMate:
             )
             self._panels[path] = title
 
+    async def fetch(self, method: str, url: str, **kwargs: Any) -> Any:
+        """Hent JSON. Fejl bliver til ValueError uden adressen, for den kan indeholde en nøgle."""
+        try:
+            async with async_get_clientsession(self.hass).request(
+                method,
+                url,
+                headers={"User-Agent": self.agent},
+                timeout=aiohttp.ClientTimeout(total=30),
+                **kwargs,
+            ) as response:
+                if response.status in (401, 403):
+                    raise ValueError("key")
+                if response.status != 200:
+                    raise ValueError(f"status {response.status}")
+                return await response.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise ValueError(type(err).__name__) from err
+
+    @property
+    def address_token(self) -> str:
+        return self.entry.options.get(CONF_ADDRESS_TOKEN) or ADDRESS_TOKEN
+
+    async def buildings(self, lat: float, lon: float) -> list[dict[str, Any]]:
+        """Højst ét opslag ad gangen, og aldrig det samme to gange."""
+        question = building.query(lat, lon)
+        async with self.site_lock:
+            if question not in self.site_cache:
+                data = await self.fetch("POST", OVERPASS_URL, data={"data": question})
+                self.site_cache[question] = building.buildings(data, lat, lon)
+        return self.site_cache[question]
+
+    async def bbr(self, number_id: str) -> dict[str, Any] | None:
+        now = dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        data = await self.fetch(
+            "POST",
+            BBR_URL,
+            params={"apiKey": self.entry.options[CONF_BBR_KEY]},
+            json={"query": address.BBR_QUERY, "variables": {"id": number_id, "t": now}},
+        )
+        if not isinstance(data, dict) or data.get("errors"):
+            raise ValueError("BBR refused the question")
+        return address.facts(data)
+
     @callback
     def remove_panels(self) -> None:
         for path in self._panels:
@@ -113,11 +164,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_subscribe)
         websocket_api.async_register_command(hass, ws_get)
         websocket_api.async_register_command(hass, ws_site)
+        websocket_api.async_register_command(hass, ws_address)
         for command in COMMANDS:
             websocket_api.async_register_command(hass, command)
     frontend.add_extra_js_url(hass, url)
 
-    room_mate = entry.runtime_data = RoomMate(hass, url)
+    room_mate = entry.runtime_data = RoomMate(hass, url, entry, str(version))
     await room_mate.load()
     hass.data[DOMAIN]["current"] = room_mate
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
@@ -179,40 +231,70 @@ def ws_get(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "roommate/homes/site", vol.Optional("zone", default="zone.home"): str}
+    {
+        vol.Required("type"): "roommate/homes/address",
+        vol.Required("text"): vol.All(str, vol.Length(3, 120)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_address(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Søg en dansk adresse. Den gemmes ikke."""
+    if (room_mate := _loaded(hass)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
+        return
+    params = {"tekst": msg["text"], "maksimum": "10", "token": room_mate.address_token}
+    try:
+        data = await room_mate.fetch("GET", f"{ADDRESS_URL}/soeg", params=params)
+    except ValueError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
+        return
+    connection.send_result(msg["id"], {"addresses": address.suggestions(data)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommate/homes/site",
+        vol.Optional("zone"): str,
+        vol.Optional("address"): vol.Match(address.UUID),
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_site(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Slå bygningerne ved en zone op. Sker kun, når en administrator beder om det."""
+    """Slå bygningerne op ved en zone eller en adresse, når en administrator beder om det."""
     room_mate = _loaded(hass)
-    zone = hass.states.get(msg["zone"]) if msg["zone"].startswith("zone.") else None
-    lat = zone.attributes.get("latitude") if zone else hass.config.latitude
-    lon = zone.attributes.get("longitude") if zone else hass.config.longitude
-    if room_mate is None or lat is None or lon is None:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "place not found")
+    result: dict[str, Any] = {"bbr": None, "bbr_error": None}
+    try:
+        if room_mate is None:
+            raise ValueError("RoomMate is not set up")
+        if number_id := msg.get("address"):
+            params = {"token": room_mate.address_token}
+            found = await room_mate.fetch("GET", f"{ADDRESS_URL}/{number_id}", params=params)
+            lat, lon = address.point(found)
+        else:
+            number_id = None
+            zone = hass.states.get(msg.get("zone", "zone.home"))
+            if zone is not None and zone.domain == "zone":
+                lat, lon = zone.attributes["latitude"], zone.attributes["longitude"]
+            elif msg.get("zone", "zone.home") == "zone.home":
+                lat, lon = hass.config.latitude, hass.config.longitude
+            else:
+                raise ValueError("place not found")
+        result["buildings"] = await room_mate.buildings(lat, lon)
+    except (KeyError, ValueError) as err:
+        connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err))
         return
-    question = building.query(lat, lon)
-    async with room_mate.site_lock:  # højst ét opslag ad gangen, og aldrig det samme to gange
-        if question not in room_mate.site_cache:
-            version = (await async_get_integration(hass, DOMAIN)).version
-            agent = f"RoomMate/{version} (+https://github.com/Sipper2901/RoomMate)"
-            try:
-                async with async_get_clientsession(hass).post(
-                    OVERPASS_URL,
-                    data={"data": question},
-                    headers={"User-Agent": agent},
-                    timeout=aiohttp.ClientTimeout(total=30),
-                ) as response:
-                    response.raise_for_status()
-                    data = await response.json(content_type=None)
-                room_mate.site_cache[question] = building.buildings(data, lat, lon)
-            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-                connection.send_error(msg["id"], websocket_api.ERR_UNKNOWN_ERROR, str(err)[:200])
-                return
-    connection.send_result(msg["id"], {"buildings": room_mate.site_cache[question]})
+    if number_id and room_mate.entry.options.get(CONF_BBR_KEY):
+        try:
+            result["bbr"] = await room_mate.bbr(number_id)
+        except ValueError as err:  # målene skal med, selv om BBR ikke svarer
+            result["bbr_error"] = "key" if str(err) == "key" else "failed"
+    connection.send_result(msg["id"], result)
 
 
 def _command(name: str, schema: dict[Any, Any], action: Callable[[Homes, dict[str, Any]], Any]):

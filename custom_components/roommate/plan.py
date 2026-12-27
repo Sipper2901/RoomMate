@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from typing import Any
 
 from .const import MAX_PLAN_BYTES
@@ -79,7 +80,16 @@ def check_plan(plan: Any) -> dict[str, Any]:
             if not isinstance(src, str) or not src.startswith("data:image/"):
                 raise PlanError("photo must be an embedded picture")
             _numbers(photo, ("x", "y", "w", "ratio"))
-    _optional(plan, ("north",), ("season", "weather", "name"))
+    _optional(plan, ("north", "openMin"), ("season", "weather", "name"))
+    if not isinstance(plan.get("people", True), bool):
+        raise PlanError("people must be true or false")
+    buttons = plan.get("buttons", [])
+    if not isinstance(buttons, list) or len(buttons) > 12:
+        raise PlanError("too many buttons")
+    if not all(
+        isinstance(b, str) and re.match(r"^(scene|script)\.[a-z0-9_]+$", b) for b in buttons
+    ):
+        raise PlanError("buttons must be scenes or scripts")
     site = plan.get("site")
     if site is not None:
         if not isinstance(site, dict) or not isinstance(site.get("poly"), list):

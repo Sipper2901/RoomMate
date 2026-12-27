@@ -6,5 +6,20 @@
         "description": "RoomMate lægger et punkt i sidemenuen. Åbn det bagefter, og byg huset ud fra dine områder."
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nøgler (valgfrit)",
+        "description": "RoomMate virker uden. Med en gratis nøgle fra Datafordeleren kan byggeår, areal og etager hentes fra BBR. Opret en bruger og et IT-system med API-nøgle på administration.datafordeler.dk. Nøglen bliver i din Home Assistant.",
+        "data": {
+          "bbr_key": "API-nøgle til Datafordeleren (BBR)",
+          "address_token": "Egen nøgle til Adressevælgeren"
+        },
+        "data_description": {
+          "address_token": "Lad feltet stå tomt. Det bruges kun, hvis den fælles nøgle en dag holder op med at virke."
+        }
+      }
+    }
   }
 }

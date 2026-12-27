@@ -8,7 +8,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.roommate.const import OVERPASS_URL
+from custom_components.roommate.const import ADDRESS_URL, BBR_URL, OVERPASS_URL
 from custom_components.roommate.plan import PlanError, check_plan
 
 ROOM = {"id": "r1", "name": "Stue", "x": 0, "y": 0, "w": 4, "d": 5}
@@ -136,6 +136,7 @@ async def test_only_admins_change(hass, hass_ws_client, hass_read_only_access_to
         "undelete": {},
         "get": {"home": "main"},
         "site": {},
+        "address": {"text": "Prøvevej 1"},
     }
     for i, (name, data) in enumerate(calls.items(), 1):
         assert (await _call(ws, i, name, **data))[0]["error"]["code"] == "unauthorized"
@@ -233,3 +234,78 @@ def test_odd_plans_are_refused():
     ):
         with pytest.raises(PlanError):
             check_plan({"v": 1, "floors": [{**floor, **bad}]})
+
+
+NUMBER = "0a3f5090-48fe-32b8-e044-0003ba298018"
+
+
+def _address_mocks(aioclient_mock):
+    aioclient_mock.get(
+        f"{ADDRESS_URL}/soeg",
+        json={
+            "status": "ok",
+            "fund": [
+                {"type": "husnummer", "id": NUMBER, "titel": "Prøvevej 1, 1000 By"},
+                {"type": "navngivenvejpostnummer", "titel": "Prøvevej, 1000 By"},
+                {"type": "husnummer", "id": "../x", "titel": "Mærkeligt id"},
+                "skrald",
+            ],
+        },
+    )
+    spot = {"x": 724000.0, "y": 6175000.0}
+    found = {"status": "ok", "husnummer": {"adgangspunkt": {"koordinater": spot}}}
+    aioclient_mock.get(f"{ADDRESS_URL}/{NUMBER}", json=found)
+    aioclient_mock.post(OVERPASS_URL, json={"elements": []})
+
+
+async def test_address_and_bbr(hass, hass_ws_client, aioclient_mock):
+    _address_mocks(aioclient_mock)
+    shed = {"status": "6", "byg021BygningensAnvendelse": "910", "byg038SamletBygningsareal": 400}
+    gone = {"status": "10", "byg021BygningensAnvendelse": "120", "byg038SamletBygningsareal": 900}
+    home = {
+        "status": "6",
+        "byg021BygningensAnvendelse": "130",
+        "byg026Opfoerelsesaar": 1978,
+        "byg038SamletBygningsareal": 150,
+        "byg039BygningensSamledeBoligAreal": 142,
+        "byg054AntalEtager": 2,
+    }
+    nodes = {"data": {"BBR_Bygning": {"nodes": [shed, gone, home]}}}
+    aioclient_mock.post(BBR_URL, json=nodes)
+    entry = await _setup(hass)
+    ws, _ = await _open(hass, hass_ws_client)
+    msg, _ = await _call(ws, 2, "address", text="Prøvevej 1")
+    assert [a["id"] for a in msg["result"]["addresses"]] == [NUMBER, None, None]
+    msg, _ = await _call(ws, 3, "site", address=NUMBER)
+    assert msg["result"] == {"bbr": None, "bbr_error": None, "buildings": []}
+    assert "55.669" in str(aioclient_mock.mock_calls[-1][2])
+
+    # nøglen sættes ind under Konfigurer
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    done = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"bbr_key": " hemmelig "}
+    )
+    assert done["data"] == {"bbr_key": "hemmelig"}
+    msg, _ = await _call(ws, 4, "site", address=NUMBER)
+    assert msg["result"]["bbr"]["year"] == 1978 and msg["result"]["bbr"]["living"] == 142
+    assert "hemmelig" not in str(msg)
+    assert not (await _call(ws, 5, "site", address="../../x"))[0]["success"]
+
+
+async def test_bbr_key_refused_keeps_buildings(hass, hass_ws_client, aioclient_mock, caplog):
+    _address_mocks(aioclient_mock)
+    aioclient_mock.post(BBR_URL, status=401)
+    entry = await _setup(hass)
+    hass.config_entries.async_update_entry(entry, options={"bbr_key": "hemmelig"})
+    ws, _ = await _open(hass, hass_ws_client)
+    msg, _ = await _call(ws, 2, "site", address=NUMBER)
+    assert msg["result"]["bbr_error"] == "key" and msg["result"]["buildings"] == []
+    assert "hemmelig" not in caplog.text
+
+
+def test_buttons_must_be_scenes_or_scripts():
+    good = {"v": 1, "floors": [], "buttons": ["script.godnat", "scene.film"], "openMin": 10}
+    assert check_plan(good)
+    for buttons in (["lock.dør"], ["script.a"] * 13, "script.a", [3]):
+        with pytest.raises(PlanError):
+            check_plan({**good, "buttons": buttons})

@@ -61,6 +61,7 @@ with sync_playwright() as p:
     pg.locator(".ed [data-a=save]").click()
     pg.wait_for_timeout(400)
     do("site")
+    pg.locator("[data-m2=zone]").click()
     pg.locator(".hello [data-q]").click()
     pg.wait_for_timeout(200)
     pg.screenshot(path="/tmp/dev3.png")

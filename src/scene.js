@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { furniture, box, cyl, ball } from "./furniture.js";
-import { bounds, wallLines, wallPieces, roomAt, WALL_H, SILL, T } from "./plan.js";
+import { bounds, wallLines, wallPieces, roomAt, doorSpots, WALL_H, SILL, T } from "./plan.js";
 
 const FLOORS = { wood: "#b98a58", dark: "#6e4d36", tile: "#cfd2d1", concrete: "#a5a49f", carpet: "#b3a897", grass: "#6d8c4e", paving: "#a39d93", deck: "#96745a" };
 export const defaultFlooring = (r) => (r.outdoor ? "deck" : { bath: "tile", kitchen: "tile", hall: "tile" }[r.kind] || "wood");
@@ -287,12 +287,43 @@ export class HouseScene {
 
   /* ----- tilstand ----- */
   setState(s) {
+    // slukkes eller tændes mange lamper på én gang, går det som en bølge gennem huset
+    const diff = [];
+    for (const f of this.floors) for (const l of f.lamps) { l.want = s.light(l.it) || null; if (JSON.stringify(l.want) !== JSON.stringify(l.st || null)) diff.push([f, l]); }
+    const wave = diff.length > 2 && !s.instant && this.ready && this.raf && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.wave = wave ? diff.sort((a, b) => a[1].it.y + a[1].it.x * 0.6 - b[1].it.y - b[1].it.x * 0.6).map(([f, l], i) => ({ f, l, at: this.clock + i * 0.16 })) : [];
+    if (!wave) for (const [, l] of diff) l.st = l.want;
+    this.ready = true; this.s = s;
+    for (const f of this.floors) this.lightFloor(f);
     for (const f of this.floors) {
+      for (const v of f.vacs) v.on = s.cleaning(v.it);
+      for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
+      for (const m of f.rooms.values()) { m.userData.alarm = s.alarm(m.userData.room); if (!m.userData.alarm) m.material.emissive.set("#000"); const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat || s.power ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : new THREE.Color(m.userData.base)); }
+    }
+    this.heat = !!(s.heat || s.power); this.glow(s.power || []); this.folk(s.people || []); this.applyEnv(); this.touch();
+  }
+  glow(list) { // det, der bruger strøm, gløder. Jo mere, jo større og rødere
+    for (const f of this.floors) {
+      if (f.pw) { f.g.remove(f.pw); f.pw.children.forEach((o) => o.material.dispose()); f.pw = null; }
+      const L = list.filter((p) => p.f === f.fl && p.w >= 1); if (!L.length) continue; f.pw = new THREE.Group(); f.g.add(f.pw);
+      for (const p of L) { const k = Math.min(1, Math.log10(p.w + 1) / 3.4), o = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: mix("#ffd45c", "#ff3b1f", k * k * 1.3), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0.55 + 0.45 * k })); o.scale.setScalar(0.5 + 2.4 * k); o.position.set(p.x, 0.6, p.y); f.pw.add(o); }
+    }
+  }
+  folk(list) { // dem, der er hjemme, står ved døren
+    const f = this.floors[0]; if (!f) return; const sig = list.map((p) => p.id).join(); if (sig === f.folkSig && f.ppl) return;
+    const old = new Set((f.ppl?.children || []).map((o) => o.userData.id)); if (f.ppl) { f.g.remove(f.ppl); f.ppl.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); }); }
+    f.folkSig = sig; f.ppl = new THREE.Group(); f.g.add(f.ppl); f.spots = doorSpots(f.fl, list.length);
+    list.forEach((p, i) => { const q = f.spots[i]; if (!q) return; const c = ["#e0672f", "#3f7fd0", "#4f9d69", "#c04f86", "#d9a441", "#7a63c7"][p.i % 6], m = new THREE.Mesh(mergeGeometries([cyl(0, 0, 0, 0.09, 0.17, 0.62, c, 24), ball(0, 0.76, 0, 0.145, "#f0cfae", 1, 3)]), f.std({ vertexColors: true, roughness: 0.55 })); m.castShadow = true; m.position.set(q.x, 0, q.y); m.userData.id = p.id; m.scale.setScalar(old.has(p.id) || !old.size ? 1 : 0.02); f.ppl.add(m); });
+    this.gl.shadowMap.needsUpdate = true;
+  }
+
+  lightFloor(f) {
+      const s = this.s;
       const lights = [];
       for (const l of f.lamps) {
-        const st = s.light(l.it);
+        const st = l.st;
         l.shade.material.emissive.set(st ? `rgb(${st.rgb.join()})` : "#000"); l.shade.material.emissiveIntensity = st ? 0.7 + st.i : 0;
-        l.halo.material.color.set(st ? `rgb(${st.rgb.join()})` : "#fff"); l.st = st;
+        l.halo.material.color.set(st ? `rgb(${st.rgb.join()})` : "#fff"); 
         if (st) lights.push({ x: l.it.x, y: l.it.y, ...st });
       }
       // lamper i området, der ikke er sat ind på planen, lyser midt i rummet
@@ -301,12 +332,7 @@ export class HouseScene {
         const on = s.active(t.it); t.m.color.set(on ? "#7fb4ff" : "#0c0d10");
         if (on) { const a = ((t.it.rot || 0) * Math.PI) / 180; lights.push({ x: t.it.x + Math.sin(a) * 0.7, y: t.it.y + Math.cos(a) * 0.7, rgb: [90, 140, 255], i: 0.4, r: 2.2 }); }
       }
-      for (const v of f.vacs) v.on = s.cleaning(v.it);
-      for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
-      for (const m of f.rooms.values()) { const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : new THREE.Color(m.userData.base)); }
-      const sig = JSON.stringify(lights); if (sig !== f.sig) { f.sig = sig; f.lm.draw(f.fl, lights); } // kun når lyset har ændret sig
-    }
-    this.heat = !!s.heat; this.applyEnv(); this.touch();
+        const sig = JSON.stringify(lights); if (sig !== f.sig) { f.sig = sig; f.lm.draw(f.fl, lights); } // kun når lyset har ændret sig
   }
 
   setEnv(e) {
@@ -423,7 +449,7 @@ export class HouseScene {
   /* ----- løkken: tegner kun, når noget har ændret sig ----- */
   loop(ms) {
     this.raf = requestAnimationFrame(this.loop);
-    const busy = this.pts || this.floors.some((f) => f.g.visible && (f.vacs.some((v) => v.on) || f.bulbs));
+    const busy = this.pts || this.wave?.length || this.floors.some((f) => f.g.visible && ([...f.rooms.values()].some((m) => m.userData.alarm) || f.vacs.some((v) => v.on) || f.bulbs));
     if (busy && !this.anim && this.dirty <= 0 && ms - this.last < 32) return;
     const dt = Math.min(0.1, (ms - (this.last || ms)) / 1000); this.last = ms; this.clock += dt;
     this.step(dt);
@@ -435,7 +461,10 @@ export class HouseScene {
       this.cam.position.lerpVectors(a.p0, a.p, e); this.ctl.target.lerpVectors(a.t0, a.t, e); if (a.k >= 1) this.anim = null; this.touch();
     }
     this.ctl.update();
+    if (this.wave?.length) { const hit = new Set(); while (this.wave.length && this.wave[0].at <= this.clock) { const { f, l } = this.wave.shift(); l.st = l.want; hit.add(f); } for (const f of hit) this.lightFloor(f); if (hit.size) { this.applyEnv(); this.touch(); } }
     for (const f of this.floors) {
+      for (const m of f.rooms.values()) if (m.userData.alarm) m.material.emissive.setRGB(0.75 * (0.5 + 0.5 * Math.sin(this.clock * 5)), 0.03, 0.02);
+      for (const o of f.ppl?.children || []) if (o.scale.x < 0.99) { o.scale.setScalar(Math.min(1, o.scale.x + dt * 2.5)); this.gl.shadowMap.needsUpdate = true; this.touch(); }
       for (const d of f.doors) if (d.p && Math.abs(d.a - d.to) > 0.004) { d.a += (d.to - d.a) * Math.min(1, dt * 5); d.p.rotation.y = d.base + d.a; this.gl.shadowMap.needsUpdate = true; this.touch(); }
       if (f.bulbs && f.g.visible) this.twinkle(f, this.clock);
       for (const v of f.vacs) if (v.on) this.drive(f, v, dt); else { const q = v.v.position, dx = v.it.x - q.x, dz = v.it.y - q.z, L = Math.hypot(dx, dz); if (L > 0.01) { const m = Math.min(1, (dt * 0.9) / L); q.x += dx * m; q.z += dz * m; this.gl.shadowMap.needsUpdate = true; this.touch(); } }

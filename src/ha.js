@@ -2,8 +2,9 @@
 export const dom = (e) => (e || "").split(".")[0];
 export const OFFLINE = ["unavailable", "unknown"];
 const SHOW = ["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "lock", "humidifier", "binary_sensor", "sensor"];
-const BIN = ["door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "moisture", "gas", "carbon_monoxide"];
+const BIN = ["door", "window", "garage_door", "opening", "motion", "occupancy", "presence", "smoke", "moisture", "gas", "carbon_monoxide", "heat", "safety"];
 const SEN = ["temperature", "humidity", "carbon_dioxide", "power", "pm25", "illuminance"];
+const DANGER = ["smoke", "moisture", "gas", "carbon_monoxide", "heat", "safety"];
 export const OPENING = ["door", "window", "garage_door", "opening"];
 
 let cache = {};
@@ -91,3 +92,32 @@ export function unplaced(hass, plan) {
   }));
   return out;
 }
+
+const each = (plan) => plan.floors.flatMap((f) => f.rooms.map((r) => [f, r]));
+const inRoom = (r, o) => o.x >= r.x - 0.1 && o.x <= r.x + r.w + 0.1 && o.y >= r.y - 0.1 && o.y <= r.y + r.d + 0.1;
+// Røg, vand og gas, og døre og vinduer, der har stået åbne længe
+export function alarms(hass, plan, now) {
+  const idx = areaIndex(hass), out = [], seen = new Set();
+  for (const [f, r] of each(plan)) for (const e of [...(idx[r.area] || []), ...f.items.filter((i) => i.entity && inRoom(r, i)).map((i) => i.entity)]) {
+    const s = hass.states[e]; if (dom(e) !== "binary_sensor" || s?.state !== "on" || !DANGER.includes(s.attributes.device_class) || seen.has(e + r.id)) continue;
+    seen.add(e + r.id); out.push({ kind: "danger", dc: s.attributes.device_class, entity: e, room: r });
+  }
+  const min = plan.openMin ?? 15; if (min > 0) for (const f of plan.floors) for (const o of f.openings) if (o.entity && isOpen(hass, o.entity) && !seen.has(o.entity)) {
+    const m = (now - new Date(hass.states[o.entity].last_changed)) / 60000; if (m >= min) { seen.add(o.entity); out.push({ kind: "open", entity: o.entity, opening: o.id, min: Math.round(m) }); }
+  }
+  return out;
+}
+export const people = (hass, plan) => (plan.people === false ? [] : Object.keys(hass.states).filter((e) => e.startsWith("person.")).sort().map((e, i) => ({ id: e, i, home: hass.states[e].state === "home", name: nameOf(hass, e).split(" ")[0] })).filter((p) => p.home));
+export const powerSensors = (hass, plan) => { const idx = areaIndex(hass), L = new Set(); for (const [, r] of each(plan)) for (const e of idx[r.area] || []) if (dom(e) === "sensor" && hass.states[e].attributes.device_class === "power" && !r.hide?.includes(e)) L.add(e); return [...L]; };
+// Forbrug lige nu, sat på den ting i rummet, som måleren hører til. Ellers midt i rummet
+export function power(hass, plan) {
+  const idx = areaIndex(hass), out = [], seen = new Set(), dev = (e) => hass.entities?.[e]?.device_id;
+  for (const [f, r] of each(plan)) for (const e of idx[r.area] || []) {
+    const s = hass.states[e]; if (dom(e) !== "sensor" || s.attributes.device_class !== "power" || seen.has(e) || r.hide?.includes(e)) continue;
+    const v = parseFloat(s.state) * (/^k/i.test(s.attributes.unit_of_measurement || "") ? 1000 : /^M/.test(s.attributes.unit_of_measurement || "") ? 1e6 : 1); if (!Number.isFinite(v)) continue; seen.add(e);
+    const it = f.items.find((i) => i.entity && (i.entity === e || (dev(e) && dev(i.entity) === dev(e)))), k = out.filter((p) => p.room === r && !p.item).length;
+    out.push({ f, room: r, item: it, entity: e, w: v, x: it ? it.x : r.x + r.w * (0.3 + 0.2 * (k % 3)), y: it ? it.y : r.y + r.d * (0.35 + 0.2 * Math.floor(k / 3)), name: nameOf(hass, e) });
+  }
+  return out;
+}
+export const watts = (hass, w) => { const l = hass.locale?.language || hass.language || "en"; return Math.abs(w) >= 1000 ? `${(w / 1000).toLocaleString(l, { maximumFractionDigits: 1 })} kW` : `${Math.round(w).toLocaleString(l)} W`; };

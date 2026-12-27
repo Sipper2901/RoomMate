@@ -1,5 +1,5 @@
 <!doctype html><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%}roommate-view{height:100%}</style><body><script type=module>
 import {demoPlanFor,demoHass,demoHomes,wire} from "./dist/demo.js";const q=new URLSearchParams(location.search);const v=document.createElement("roommate-view");v.canEdit=true;
 const h=demoHass(q.get("lang")||"da");if(q.get("day")){h.states["sun.sun"].attributes={elevation:35,azimuth:200};h.states["weather.hjem"]={state:"sunny",attributes:{temperature:18}}}
-const p=demoPlanFor(q.get("lang")||"da");if(q.get("season"))p.season=q.get("season");
+const p=demoPlanFor(q.get("lang")||"da");if(q.get("season"))p.season=q.get("season");if(q.get("plain")){p.buttons=[];p.people=false}
 window.v=v;window.c=wire(v,h);demoHomes(v,q.get("empty")?{v:1,floors:[]}:p,q.get("lang"));document.body.append(v);</script>

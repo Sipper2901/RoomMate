@@ -6,5 +6,20 @@
         "description": "RoomMate adds an item to the sidebar. Open it afterwards and build your home from your areas."
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Keys (optional)",
+        "description": "RoomMate works without them. For homes in Denmark, a free key from Datafordeleren adds build year, area and floors from the building register (BBR). Create a user and an IT system with an API key at administration.datafordeler.dk. The key stays in your Home Assistant.",
+        "data": {
+          "bbr_key": "API key for Datafordeleren (BBR)",
+          "address_token": "Your own key for Adressevælgeren"
+        },
+        "data_description": {
+          "address_token": "Leave this empty. It is only needed if the shared key stops working one day."
+        }
+      }
+    }
   }
 }

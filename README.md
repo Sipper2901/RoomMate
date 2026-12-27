@@ -19,7 +19,7 @@
 
 </p>
 
-<table align="center"><tr><td align="center"><img src="docs/rum.webp" width="200" alt="Styr et rum"><br><sub><b>Styr et rum</b></sub></td><td align="center"><img src="docs/tegn.webp" width="200" alt="Tegn på mobilen"><br><sub><b>Tegn på mobilen</b></sub></td><td align="center"><img src="docs/varme.webp" width="200" alt="Se varmen"><br><sub><b>Se varmen</b></sub></td><td align="center"><img src="docs/jul.webp" width="200" alt="Pynt til jul"><br><sub><b>Pynt til jul</b></sub></td></tr></table>
+<table align="center"><tr><td align="center"><img src="docs/rum.webp" width="200" alt="Styr et rum"><br><sub><b>Styr et rum</b></sub></td><td align="center"><img src="docs/tegn.webp" width="200" alt="Tegn på mobilen"><br><sub><b>Tegn på mobilen</b></sub></td><td align="center"><img src="docs/varme.webp" width="200" alt="Se varmen"><br><sub><b>Se varmen</b></sub></td><td align="center"><img src="docs/jul.webp" width="200" alt="Pynt til jul"><br><sub><b>Pynt til jul</b></sub></td></tr><tr><td align="center" colspan="2"><img src="docs/strom.webp" width="200" alt="Se strømmen"><br><sub><b>Se strømmen</b></sub></td><td align="center" colspan="2"><img src="docs/afspil.webp" width="200" alt="Afspil dagen"><br><sub><b>Afspil dagen</b></sub></td></tr></table>
 
 > **Status: første version.** Afprøvet i få hjem indtil nu. Fejl og ønsker er velkomne under [Issues](https://github.com/Sipper2901/RoomMate/issues).
 
@@ -33,11 +33,21 @@
 
 🌡️ **Overblik.** Åbne døre og vinduer vises på huset, og termometeret farver rummene efter temperatur.
 
+⏪ **Afspil dagen.** Træk i tidslinjen, og se lys, døre og hvem der var hjemme det seneste døgn.
+
+🚨 **Advarsler.** Rummet blinker rødt ved røg, vand eller gas, og du får besked på huset, når en dør har stået åben længe.
+
+⚡ **Strøm.** Se, hvad der bruger strøm lige nu. Jo mere, jo kraftigere gløder det.
+
+🧍 **Hvem er hjemme.** Små figurer står ved døren, når I er hjemme. Kan slås fra.
+
+🌙 **Knapper.** Sæt dine scener og scripts over huset. Med *Godnat* slukker lyset som en bølge gennem rummene.
+
 ✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
 
 📐 **Brug din plantegning.** Indlæs et billede af plantegningen, og tryk *Find rummene*. Du kan hente huset igen som RoomMate-fil eller som en almindelig plantegning med mål.
 
-🧭 **Husets mål og retning.** RoomMate kan slå bygningen op på et åbent kort, så huset får de rigtige ydre mål og solen kommer fra den rigtige side.
+🧭 **Husets mål og retning.** Skriv en dansk adresse, eller brug Home Assistants egen placering, så får huset de rigtige ydre mål, og solen kommer fra den rigtige side. Med din egen gratis BBR-nøgle kommer byggeår og areal også med.
 
 🏘️ **Flere huse.** Lav et hus mere til sommerhuset eller til at prøve ting af, og giv det sit eget punkt i sidemenuen.
 
@@ -81,6 +91,12 @@ home: Sommerhus   # valgfri: vis altid dette hus
 
 I en visning af typen *Panel* fylder kortet hele skærmen.
 
+## Byggeår og areal fra BBR (valgfrit)
+
+1. Opret en bruger på [administration.datafordeler.dk](https://administration.datafordeler.dk), og lav et IT-system med en API-nøgle. Det er gratis.
+2. Sæt nøglen ind under **Indstillinger → Enheder og tjenester → RoomMate → Konfigurer**.
+3. Søg din adresse under **⋯ → Hent husets mål og retning**. En ny nøgle virker først efter cirka et kvarter.
+
 ## Start forfra, gem og slet
 
 Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæse en plan eller plantegning, hente huset som fil og slette det igen. Det seneste hus kan gendannes, hvis du fortryder.
@@ -88,7 +104,8 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 ## Godt at vide
 
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
-- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv trykker *Søg* under *Hent husets mål og retning*. Så sendes stedets koordinater til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv trykker *Søg* under *Hent husets mål og retning*. Så sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
+- Advarslerne erstatter ikke en rigtig røgalarm. De vises kun, mens RoomMate er åben, så lav også en besked til telefonen i Home Assistant.
 - Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
 - Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
 - En RoomMate-fil indeholder rumnavne, enheder og eventuelt fotoet af plantegningen. Tænk over, hvem du deler den med.

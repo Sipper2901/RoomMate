@@ -19,7 +19,7 @@
 
 </p>
 
-<table align="center"><tr><td align="center"><img src="docs/rum-en.webp" width="200" alt="Control a room"><br><sub><b>Control a room</b></sub></td><td align="center"><img src="docs/tegn-en.webp" width="200" alt="Draw on your phone"><br><sub><b>Draw on your phone</b></sub></td><td align="center"><img src="docs/varme-en.webp" width="200" alt="See the heat"><br><sub><b>See the heat</b></sub></td><td align="center"><img src="docs/jul-en.webp" width="200" alt="Christmas time"><br><sub><b>Christmas time</b></sub></td></tr></table>
+<table align="center"><tr><td align="center"><img src="docs/rum-en.webp" width="200" alt="Control a room"><br><sub><b>Control a room</b></sub></td><td align="center"><img src="docs/tegn-en.webp" width="200" alt="Draw on your phone"><br><sub><b>Draw on your phone</b></sub></td><td align="center"><img src="docs/varme-en.webp" width="200" alt="See the heat"><br><sub><b>See the heat</b></sub></td><td align="center"><img src="docs/jul-en.webp" width="200" alt="Christmas time"><br><sub><b>Christmas time</b></sub></td></tr><tr><td align="center" colspan="2"><img src="docs/strom-en.webp" width="200" alt="See the power"><br><sub><b>See the power</b></sub></td><td align="center" colspan="2"><img src="docs/afspil-en.webp" width="200" alt="Replay the day"><br><sub><b>Replay the day</b></sub></td></tr></table>
 
 > **Status: first version.** Tried in only a few homes so far. Bugs and ideas are welcome in [Issues](https://github.com/Sipper2901/RoomMate/issues).
 
@@ -33,11 +33,21 @@
 
 🌡️ **Overview.** Open doors and windows show on the home, and the thermometer colours rooms by temperature.
 
+⏪ **Replay the day.** Drag the timeline and see lights, doors and who was home during the last 24 hours.
+
+🚨 **Warnings.** A room flashes red for smoke, water or gas, and the home tells you when a door has been open for a long time.
+
+⚡ **Power.** See what is using power right now. The more it uses, the brighter it glows.
+
+🧍 **Who is home.** Small figures stand by the door when you are home. Can be turned off.
+
+🌙 **Buttons.** Put your scenes and scripts above the home. With *Good night* the lights go out as a wave through the rooms.
+
 ✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. All your devices are in a list, and *Add them all* puts them in the right rooms.
 
 📐 **Use your floor plan.** Import a picture of it and tap *Find the rooms*. Get your home back out as a RoomMate file or as an ordinary floor plan with measurements.
 
-🧭 **Size and direction.** RoomMate can look up the building on an open map, so the home gets the right outer size and the sun comes from the right side.
+🧭 **Size and direction.** Enter a Danish address or use Home Assistant's own location, and the home gets the right outer size and the sun comes from the right side. With your own free BBR key you also get the build year and area (Denmark only).
 
 🏘️ **More homes.** Make another one for the summer house or for trying things out, and give it its own item in the sidebar.
 
@@ -81,6 +91,12 @@ home: Summer house    # optional: always show this home
 
 In a view of the type *Panel* the card fills the screen.
 
+## Build year and area from BBR (optional, Denmark)
+
+1. Create a user at [administration.datafordeler.dk](https://administration.datafordeler.dk) and make an IT system with an API key. It is free.
+2. Enter the key under **Settings → Devices & services → RoomMate → Configure**.
+3. Search for your address under **⋯ → Get the home's size and direction**. A new key works after about 15 minutes.
+
 ## Start over, save and delete
 
 Tap **⋯** at the top right. Here you can switch homes, start over, import a plan or floor plan, download the home as a file, and delete it. The latest home can be restored if you change your mind.
@@ -88,7 +104,8 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 ## Good to know
 
 - Only administrators can change the home. Everyone at home can view it and control devices.
-- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you tap *Search* under *Get the home's size and direction*. Then the coordinates of the place are sent to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you tap *Search* under *Get the home's size and direction*. Then the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
+- The warnings don't replace a real smoke alarm. They only show while RoomMate is open, so also set up a phone notification in Home Assistant.
 - Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
 - Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
 - A RoomMate file holds room names, devices and any floor plan photo. Think about who you share it with.
