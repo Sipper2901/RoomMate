@@ -1,5 +1,6 @@
 import { bounds, wallLines, wallPieces, nearestWall, placeOnWall, footprint, roomAt, uid, buildFromAreas, emptyPlan, roomKind, onWall, connect, placeDevice, placer, furnish, surface, LAMPS, SOFT, SIZE, stretch, resize, outer } from "./plan.js";
 import { fromAI, readers, PAPER, sized } from "./ai.js";
+import { readMap, mapsOf, pixelsPerMeter, namesFor, floorFrom } from "./robotmap.js";
 import { Walk } from "./walk.js";
 import { sight, FOV, RANGE } from "./cams.js";
 import { COLORS as SWATCH, KINDS_DRAWN } from "./furniture.js";
@@ -70,7 +71,7 @@ export class Editor {
   lift(p) { for (const f of p.floors) if (f.photo?.src?.startsWith("data:")) f.photo.src = `#${this.pics.push(f.photo.src) - 1}`; return p; }
   pic(src) { return src[0] === "#" ? this.pics[+src.slice(1)] : src; }
   get f() { return this.plan.floors[this.fi]; }
-  remove() { this.gone = true; this.walk?.close(); this.pre?.dispose(); this.ro.disconnect(); this.el.remove(); }
+  remove() { this.gone = true; clearInterval(this.watchBot); this.walk?.close(); this.pre?.dispose(); this.ro.disconnect(); this.el.remove(); }
   mark() { this.hist.push(JSON.stringify(this.plan)); if (this.hist.length > 60) this.hist.shift(); }
   undo() { const s = this.hist.pop(); if (!s) return; this.plan = JSON.parse(s); this.fi = Math.min(this.fi, this.plan.floors.length - 1); this.sel = null; if (this.pan) this.panel(this.pan); this.all(); }
   fit() {
@@ -320,6 +321,24 @@ export class Editor {
       const f = this.f, b = bounds(f); this.mark(); f.photo = { src: `#${this.pics.push(c.toDataURL("image/jpeg", 0.72)) - 1}`, x: f.rooms.length ? b.x0 : 0, y: f.rooms.length ? b.y0 : 0, w: f.rooms.length ? g1(b.x1 - b.x0) : 10, ratio: c.height / c.width }; this.fit(); this.head(); this.panel("photo");
     } catch { this.toast(this.t("bad_type")); } finally { URL.revokeObjectURL(url); }
   }
+  followBot() { // venter på, at robotten er hjemme igen og har afleveret sit kort
+    const B = this.bot, R = B?.run, s = this.hass.states[B?.e]?.state; if (!R || this.gone) return clearInterval(this.watchBot); if (["cleaning", "returning"].includes(s)) R.out = true; if (s !== R.was) { R.was = s; if (this.pan === "bot") this.panel("bot"); }
+    if (!R.out && Date.now() - R.at > 120000) { B.run = null; clearInterval(this.watchBot); if (this.pan === "bot") this.panel("bot"); return; } if (!R.out || !["docked", "idle"].includes(s)) { R.home = null; return; } R.home ||= Date.now();
+    if (this.hass.states[B.map || mapsOf(this.hass, B.e)[0]]?.state !== R.stamp || Date.now() - R.home > 60000) { B.run = null; clearInterval(this.watchBot); this.panel("bot"); this.useMap(this.ft.querySelector("[data-a=use]")); }
+  }
+  async useMap(btn) {
+    const t = this.t, f = this.f, B = this.bot, st = this.hass.states[B.map]; if (this.busy || !st) return; if (f.rooms.length && !(await ask(this.el, t("replace_rooms"), t, t("replace_yes")))) return; this.busy = true; if (btn) btn.disabled = true; let url = "";
+    try {
+      const got = await fetch(st.attributes.entity_picture); if (!got.ok) throw new Error(`status ${got.status}`); url = URL.createObjectURL(await got.blob()); const im = new Image(); im.src = url; await im.decode(); const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+      const roborock = this.hass.entities?.[B.map]?.platform === "roborock", ppm = pixelsPerMeter(st.attributes, roborock) || W / parseFloat(String(B.wide || "").replace(",", ".")); if (!(ppm > 3)) { this.toast(t("bot_scale")); return; }
+      const m = readMap(g.getImageData(0, 0, W, H).data, W, H, ppm); if (!m) throw new Error("map"); let names = []; if (roborock) try { const r = await this.hass.callWS({ type: "call_service", domain: "roborock", service: "get_maps", target: { entity_id: B.e }, return_response: true }), L = r?.response?.[B.e]?.maps || [], q = L.find((x) => nameOf(this.hass, B.map).endsWith(x.name)) || L[0]; names = namesFor(m.colors, q?.rooms); } catch { /* så hedder de Rum 1, Rum 2 */ }
+      if (this.gone || !this.plan.floors.includes(f)) return; const S = this.hass.states[B.e], q = floorFrom(m, { names, areas: Object.values(this.hass.areas || {}), t, vacuum: this.plan.floors.some((x) => x !== f && x.items.some((i) => i.entity === B.e)) ? null : B.e, docked: ["docked", "idle"].includes(S?.state) }, { uid, roomKind, connect });
+      // kortet lægges under tegningen, så væggene kan trækkes på plads
+      const mw = Math.max(...m.rooms.map((r) => r.x1)) - q.x0, mh = Math.max(...m.rooms.map((r) => r.y1)) - q.y0, pad = 1.5, k = Math.min(ppm, 1600 / Math.max(mw + 2 * pad, mh + 2 * pad)), o = document.createElement("canvas"); o.width = Math.round((mw + 2 * pad) * k); o.height = Math.round((mh + 2 * pad) * k); const h = o.getContext("2d"), a = (m.turn * Math.PI) / 180, w = m.turn ? Math.ceil(Math.abs((W / ppm) * 10 * Math.cos(a)) + Math.abs((H / ppm) * 10 * Math.sin(a))) / 10 : W / ppm, d = m.turn ? Math.ceil(Math.abs((W / ppm) * 10 * Math.sin(a)) + Math.abs((H / ppm) * 10 * Math.cos(a))) / 10 : H / ppm;
+      h.fillStyle = "#fff"; h.fillRect(0, 0, o.width, o.height); h.scale(k, k); h.translate(pad - q.x0 + w / 2, pad - q.y0 + d / 2); h.rotate(-a); h.drawImage(im, -W / ppm / 2, -H / ppm / 2, W / ppm, H / ppm);
+      this.mark(); this.fi = Math.max(0, this.plan.floors.indexOf(f)); f.rooms = q.rooms; f.openings = q.openings; f.items = q.items; f.photo = { src: `#${this.pics.push(o.toDataURL("image/jpeg", 0.8)) - 1}`, x: -pad, y: -pad, w: +(o.width / k).toFixed(3), ratio: o.height / o.width }; this.pan = null; this.tool = null; this.fit(); this.all(); this.toast(`${q.rooms.length} ${t("bot_done")}`);
+    } catch (e) { console.warn("RoomMate", e); if (!this.gone) this.toast(t("bot_fail")); } finally { if (url) URL.revokeObjectURL(url); this.busy = false; if (btn) btn.disabled = false; }
+  }
   // Sender billedet til den valgte AI gennem Home Assistant og sætter svaret ind på etagen
   async askAI(entity, btn, shots) {
     const t = this.t, f = this.f; if (this.busy) return; if (f.rooms.length && !(await ask(this.el, t("replace_rooms"), t, t("replace_yes")))) return;
@@ -396,8 +415,8 @@ export class Editor {
       };
     } else if (kind === "photo") {
       this.tool = this.tool === "erase" && f.photo ? "erase" : "photo"; this.brush ||= 0.3; this.draw(); const rub = this.tool === "erase";
-      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${rub ? t("erase_txt") : `${t("photo_txt")}<br>${t("photo_types")}.`}</div>${rub ? `<label class="full rng"><span>${t("erase_w")}</span><input type="range" min="0.05" max="1.5" step="0.05" value="${this.brush}" data-brush></label>` : ""}<button class="btn ${f.photo ? "" : "p"} full" data-a="pick">${t("photo_pick")}</button>${f.photo ? "" : `<button class="btn full" data-a="shots">${icon("camera2")}${t("shots")}</button>`}${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn p" data-a="find" style="align-self:end">${t("find")}</button><button class="btn full" data-a="ai">${icon("ai")}${t("ai_read")}</button><button class="btn" data-a="rub" aria-pressed="${rub}">${icon("erase")}${t("erase")}</button><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*,.heic,.heif" hidden></div>`;
-      this.ft.onclick = async (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") { await this.rubs; this.detect(); } if (a === "ai") this.panel("ai"); if (a === "shots") this.panel("shots"); if (a === "rub") { this.tool = rub ? "photo" : "erase"; this.panel("photo"); } };
+      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${rub ? t("erase_txt") : `${t("photo_txt")}<br>${t("photo_types")}.`}</div>${rub ? `<label class="full rng"><span>${t("erase_w")}</span><input type="range" min="0.05" max="1.5" step="0.05" value="${this.brush}" data-brush></label>` : ""}<button class="btn ${f.photo ? "" : "p"} full" data-a="pick">${t("photo_pick")}</button>${f.photo ? "" : `<button class="btn full" data-a="shots">${icon("camera2")}${t("shots")}</button><button class="btn full" data-a="bot">${icon("vacuum")}${t("bot")}</button>`}${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn p" data-a="find" style="align-self:end">${t("find")}</button><button class="btn full" data-a="ai">${icon("ai")}${t("ai_read")}</button><button class="btn" data-a="rub" aria-pressed="${rub}">${icon("erase")}${t("erase")}</button><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*,.heic,.heif" hidden></div>`;
+      this.ft.onclick = async (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") { await this.rubs; this.detect(); } if (a === "ai") this.panel("ai"); if (a === "shots") this.panel("shots"); if (a === "bot") this.panel("bot"); if (a === "rub") { this.tool = rub ? "photo" : "erase"; this.panel("photo"); } };
       this.ft.onchange = async (e) => {
         if ("brush" in e.target.dataset) { this.brush = +e.target.value; return; } if (e.target.type === "number") { const v = parseFloat(e.target.value); if (v > 0) { this.mark(); f.photo.w = v; this.draw(); } return; }
         if (e.target.files[0]) this.setPhoto(e.target.files[0]);
@@ -415,6 +434,14 @@ export class Editor {
       this.ft.onclick = (e) => {
         const r = e.target.closest("[data-rm]")?.dataset.rm; if (r) { S.splice(+r, 1); return this.panel("shots"); } const b = e.target.closest("[data-a]"), a = b?.dataset.a; if (a === "ok") return end(); if (a === "add") inp.click(); if (a !== "go") return;
         const pick = this.ft.querySelector("[data-ai]").value; try { localStorage.setItem("roommate-ai", pick); } catch { /* ingen lagerplads */ } this.askAI(pick, b, S);
+      };
+    } else if (kind === "bot") {
+      const S = this.hass.states, V = Object.keys(S).filter((e) => e.startsWith("vacuum.")), B = (this.bot ||= {}); if (!V.includes(B.e)) B.e = V[0]; const maps = B.e ? mapsOf(this.hass, B.e) : []; if (!maps.includes(B.map)) B.map = maps[0]; const m = S[B.map], roborock = this.hass.entities?.[B.map]?.platform === "roborock", ppm = m && pixelsPerMeter(m.attributes, roborock), busy = B.run;
+      this.ft.innerHTML = `${hd(t("bot"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t(!V.length ? "bot_none" : busy ? "bot_run" : m ? "bot_txt" : "bot_nomap")}</div>${V.length > 1 ? `<label class="full">${t("bot_which")}<select data-v>${V.map((e) => `<option value="${esc(e)}" ${e === B.e ? "selected" : ""}>${esc(nameOf(this.hass, e))}</option>`).join("")}</select></label>` : ""}${maps.length > 1 ? `<label class="full">${t("bot_map")}<select data-m>${maps.map((e) => `<option value="${esc(e)}" ${e === B.map ? "selected" : ""}>${esc(nameOf(this.hass, e))}</option>`).join("")}</select></label>` : ""}${m ? `<img class="full botmap" src="${esc(m.attributes.entity_picture)}" alt="${esc(nameOf(this.hass, B.map))}">` : ""}${m && !ppm ? `<label class="full">${t("bot_scale")}<input type="number" inputmode="decimal" step="any" min="1" max="100" data-wide value="${esc(B.wide || "")}"></label>` : ""}${m && !busy ? `<button class="btn p full" data-a="use">${t("bot_use")}</button>` : ""}${V.length && !busy ? `<button class="btn full" data-a="start">${icon("play")}${t("bot_start")}</button>` : ""}${busy ? `<div class="full"><b>${esc(nameOf(this.hass, B.e))}: ${esc(this.hass.formatEntityState?.(S[B.e]) || S[B.e].state)}</b></div>` : ""}<div class="full by">${V.length ? t("bot_note") : ""}</div></div>`;
+      this.ft.onchange = (e) => { if ("v" in e.target.dataset) { B.e = e.target.value; B.map = null; } else if ("m" in e.target.dataset) B.map = e.target.value; else { B.wide = e.target.value; return; } this.panel("bot"); };
+      this.ft.onclick = async (e) => {
+        const b = e.target.closest("[data-a]"), a = b?.dataset.a; if (a === "ok") return end(); if (a === "use") return this.useMap(b); if (a !== "start") return; b.disabled = true;
+        try { await this.hass.callService("vacuum", "start", {}, { entity_id: B.e }); } catch (x) { this.toast(x?.message || t("failed")); b.disabled = false; return; } B.run = { at: Date.now(), was: "", out: false, stamp: S[B.map]?.state }; this.panel("bot"); clearInterval(this.watchBot); this.watchBot = setInterval(() => this.followBot(), 3000);
       };
     } else if (kind === "floor") {
       this.ft.innerHTML = `${hd(t("floor"))}<div class="insp" style="padding-top:0"><label>${t("name")}<input value="${esc(f.name)}"></label>${P.floors.length > 1 ? `<button class="btn r" data-a="del" style="align-self:end">${t("del_floor")}</button>` : ""}</div>`;

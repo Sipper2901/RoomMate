@@ -160,3 +160,23 @@ test("robottens rute drejes og lægges ind i huset", async () => {
   const h = { entities: { "vacuum.r": { device_id: "d", platform: "roborock" }, "sensor.r_nuvaerende_rum": { device_id: "d" } }, states: { "vacuum.r": S("cleaning"), "sensor.r_nuvaerende_rum": S("Køkken") }, services: { roborock: { get_vacuum_current_position: {} } }, callWS: async () => ({ response: { "vacuum.r": { x: 5, y: 6 } } }) };
   assert.equal(B.roomSaid(h, "vacuum.r", f).id, "Køkken"); assert.equal(B.asks(h, "vacuum.r"), "roborock"); assert.deepEqual(await B.askPosition(h, "vacuum.r"), [5, 6]); assert.equal(B.mapOf(h, "vacuum.r"), null);
 });
+// Et opdigtet kort, tegnet som robotten gør det: 4 punkter pr. 5 cm
+function robotMap(deg = 0) {
+  const s = 80, w = 1400, h = 1000, d = new Uint8Array(w * h * 4), a = (deg * Math.PI) / 180, C = { out: [19, 87, 148], wall: [93, 109, 126], path: [147, 194, 238], a: [240, 178, 122], b: [217, 136, 128] };
+  const at = (x, y) => { // meter
+    if (Math.hypot(x - 2.3, y - 2.35) < 0.2) return [255, 255, 255]; const A = x > 2 && x < 7 && y > 2 && y < 6, L = x > 7 && x < 9 && y > 4 && y < 6, B = x > 2 && x < 7 && y > 6.2 && y < 9.2, door = x > 4 && x < 4.8 && y >= 6 && y <= 6.2, fan = x > 9.1 && x < 14 && Math.abs(y - 5) < (x - 9.1) * 0.6, sofa = x > 4 && x < 5 && y > 3 && y < 4.5;
+    if (sofa) return C.wall; if (A || L || door) return (y * 10) % 3 < 0.5 ? C.path : C.a; if (B) return (y * 10) % 3 < 0.5 ? C.path : C.b; if (fan) return C.a; return x > 1.9 && x < 9.1 && y > 1.9 && y < 9.3 && (y < 6.2 || x < 7.1) && !(x > 7.1 && y < 3.9) ? C.wall : C.out; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const X = i / s - w / s / 2, Y = j / s - h / s / 2, c = at(X * Math.cos(a) + Y * Math.sin(a) + w / s / 2, Y * Math.cos(a) - X * Math.sin(a) + h / s / 2), p = (j * w + i) * 4; d.set(c, p); d[p + 3] = 255; } return [d, w, h, s];
+}
+test("robottens kort bliver til rum i rigtige mål", async () => {
+  const { readMap, floorFrom, namesFor, pixelsPerMeter, mapsOf } = await import("../src/robotmap.js"), P = await import("../src/plan.js");
+  for (const deg of [0, 14]) {
+    const m = readMap(...robotMap(deg)); assert.equal(m.rooms.length, 3, JSON.stringify(m.rooms)); assert.ok(Math.abs(m.turn - deg) <= 2, m.turn); const names = namesFor(m.colors, { 1: "Stue", 3: "Køkken" }); assert.deepEqual([...names].sort(), ["Køkken", "Stue"]);
+    const f = floorFrom(m, { names, areas: [{ area_id: "k", name: "køkken" }], vacuum: "vacuum.r", docked: true }, P), s = f.rooms.find((r) => r.name === "Stue"), k = f.rooms.find((r) => r.name === "Køkken"); assert.ok(Math.abs(s.w - 5) < 0.35 && Math.abs(s.d - 4) < 0.35, JSON.stringify(s)); assert.ok(Math.abs(k.d - 3) < 0.35, JSON.stringify(k)); assert.equal(k.area, "k");
+    assert.ok(f.openings.some((o) => o.type === "opening" && o.w > 1.4), JSON.stringify(f.openings)); assert.ok(f.openings.some((o) => o.type === "door")); assert.ok(Math.hypot(f.items[0].x - s.x - 0.3, f.items[0].y - s.y - 0.35) < 0.35, JSON.stringify(f.items)); assert.equal(f.items[0].turn, (360 - m.turn) % 360);
+    for (const r of f.rooms) assert.ok(r.x + r.w < 7.6, "strålen ud ad døren er sorteret fra");
+  }
+  assert.equal(readMap(new Uint8Array(400 * 400 * 4).fill(255), 400, 400, 40), null); assert.deepEqual(namesFor([[240, 178, 122]], { 1: "A", 2: "B" }), [null]);
+  assert.equal(pixelsPerMeter({ calibration_points: [{ vacuum: { x: 0, y: 0 }, map: { x: 10, y: 10 } }, { vacuum: { x: 1000, y: 0 }, map: { x: 60, y: 10 } }] }), 50); assert.equal(pixelsPerMeter({}, true), 80); assert.equal(pixelsPerMeter({}, false), null);
+  const pic = (o) => S("1", { entity_picture: "/x", ...o }); assert.deepEqual(mapsOf({ entities: { "vacuum.r": { device_id: "d" }, "image.r_map_0": { device_id: "d" }, "image.andet": { device_id: "e" } }, states: { "vacuum.r": S("docked"), "image.r_map_0": pic(), "image.andet": pic(), "camera.x": pic({ calibration_points: [] }) } }, "vacuum.r"), ["image.r_map_0", "camera.x"]);
+});

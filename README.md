@@ -69,6 +69,8 @@
 
 📸 **Plantegning ud fra fotos.** Tag fotos af rummene, og få et udkast til huset med rum og møbler.
 
+🧹 **Plantegning med robotstøvsugeren.** Brug robottens eget kort, eller start den, og få huset i rigtige mål.
+
 📱 **Passer til skærmen.** Mobil, iPad på begge leder, computer og vægskærm får hver sin opstilling. Knapper og tekst kan gøres større eller mindre på hver skærm under **⋯**.
 
 🧭 **Husets mål og retning.** Skriv en dansk adresse, eller brug Home Assistants egen placering, så får huset de rigtige ydre mål, og solen kommer fra den rigtige side. Med din egen gratis BBR-nøgle kommer byggeår og areal også med.
@@ -151,6 +153,12 @@ Brug et tydeligt billede med én etage. En lokal AI skal kunne se billeder og ra
 ## Plantegning ud fra fotos
 
 Har du ingen tegning, så vælg **⋯ → Lav plantegning ud fra fotos**. Tag et eller to fotos af hvert rum på etagen, højst 8 i alt, og skriv gerne navn og mål på dem. AI'en laver et udkast med rum, døre og møbler, som du retter til. Uden mål er størrelserne et skøn.
+
+## Plantegning med robotstøvsugeren
+
+Vælg **⋯ → Lav plantegning med robotstøvsugeren**. Har robotten allerede et kort, så tryk **Brug kortet**. Ellers tryk **Start robotten, og lav et nyt kort**, åbn dørene, og lad siden være åben, til den er færdig.
+
+Det virker med Roborock og med robotter, hvis kort ligger i Home Assistant som billede eller kamera. Med Roborock og kort, der har `calibration_points`, kommer målene af sig selv. Ellers skriver du, hvor mange meter billedet er i bredden. Robotten ser kun det gulv, den kan køre på, så rummene bliver lidt mindre dér, hvor der står skabe og sofaer. Kortet ligger under tegningen, så du kan trække væggene på plads.
 
 ## Feriehjem
 

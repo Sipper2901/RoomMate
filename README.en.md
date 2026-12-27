@@ -69,6 +69,8 @@
 
 📸 **A floor plan from photos.** Take photos of the rooms and get a draft of your home with rooms and furniture.
 
+🧹 **A floor plan from the robot vacuum.** Use the robot's own map, or start it, and get your home at real size.
+
 📱 **Fits the screen.** Phone, iPad in both directions, computer and wall panel each get their own layout. Make buttons and text larger or smaller on each screen under **⋯**.
 
 🧭 **Size and direction.** Enter a Danish address or use Home Assistant's own location, and the home gets the right outer size and the sun comes from the right side. With your own free BBR key you also get the build year and area (Denmark only).
@@ -151,6 +153,12 @@ Use a clear picture with one floor. A local AI must be able to see pictures and 
 ## A floor plan from photos
 
 No drawing? Choose **⋯ → Make a floor plan from photos**. Take one or two photos of each room on the floor, 8 at most, and add names and sizes if you can. The AI makes a draft with rooms, doors and furniture for you to adjust. Without sizes, they are an estimate.
+
+## A floor plan from the robot vacuum
+
+Choose **⋯ → Make a floor plan with the robot vacuum**. If the robot already has a map, tap **Use the map**. If not, tap **Start the robot and make a new map**, open the doors, and keep the page open until it's done.
+
+It works with Roborock and with robots whose map is in Home Assistant as an image or a camera. With Roborock, and with maps that have `calibration_points`, sizes come by themselves. Otherwise you enter how many metres the picture is across. The robot only sees the floor it can reach, so rooms come out a little smaller where there are cabinets and sofas. The map lies under the drawing, so you can drag the walls into place.
 
 ## Vacation lights
 
