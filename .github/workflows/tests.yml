@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r requirements_test.txt
-      # Brug den udgave af habluetooth, som Home Assistant selv kræver. Den nyeste passer ikke altid til testpakken.
-      - run: pip install "$(grep '^habluetooth==' "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt")"
+      # Brug de udgaver, Home Assistant selv kræver. AI Task bygger på conversation, så dens pakker skal også med.
+      - run: python .github/requirements.py > ha.txt && pip install -r ha.txt
       - run: ruff check custom_components tests && ruff format --check custom_components tests
       - run: python -m pytest tests -q
