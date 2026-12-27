@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Your home in 3D",
+        "description": "RoomMate adds an item to the sidebar. Open it afterwards and build your home from your areas."
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f9bf0"/><stop offset="1" stop-color="#2a55c8"/></linearGradient>
+    <linearGradient id="tag" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb52e"/><stop offset="1" stop-color="#ff7a1a"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#ffe9ad"/><stop offset="1" stop-color="#ffc24d"/></radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0a1f5c" flood-opacity="0.38"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- huset, skåret åbent -->
+  <g filter="url(#sh)" stroke-linejoin="round">
+    <path d="M78 330 244 424 410 330v24L244 448 78 354z" fill="#c9d8f5" stroke="#c9d8f5" stroke-width="10"/>
+    <path d="M244 118 78 212V330L244 236z" fill="#ffffff" stroke="#ffffff" stroke-width="10"/>
+    <path d="M244 118 410 212V330L244 236z" fill="#e4edfc" stroke="#e4edfc" stroke-width="10"/>
+    <path d="M244 236 410 330 244 424 78 330z" fill="url(#glow)" stroke="#ffffff" stroke-width="10"/>
+  </g>
+  <!-- vindue og dør -->
+  <path d="M118 236 178 202V256L118 290z" fill="#3f9bf0"/><path d="M148 219v54M118 263l60-34" stroke="#fff" stroke-width="7"/>
+  <path d="M322 209 370 236V307L322 280z" fill="#2a55c8"/><circle cx="332" cy="252" r="5" fill="#ffc24d"/>
+  <!-- sofa -->
+  <g fill="#2a55c8" stroke="#2a55c8" stroke-width="8" stroke-linejoin="round"><path d="M176 336v-34l62-35v34z" fill="#1f429f" stroke="#1f429f"/><path d="M176 336 238 301 278 324 216 359z"/><path d="M176 336v16l40 23v-16zM216 359v16l62-35v-16z" fill="#1f429f" stroke="#1f429f"/></g>
+  <!-- lampemærke -->
+  <g filter="url(#sh)" transform="rotate(14 392 128)">
+    <rect x="330" y="66" width="124" height="124" rx="34" fill="url(#tag)"/>
+    <path d="M392 88a33 33 0 0 0-19 60c4 3 6 7 6 11h26c0-4 2-8 6-11a33 33 0 0 0-19-60z" fill="#fff"/>
+    <rect x="380" y="164" width="24" height="8" rx="4" fill="#fff"/>
+  </g>
+</svg>

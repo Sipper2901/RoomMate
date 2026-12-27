@@ -1,0 +1,101 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-wide-dark.svg"><img src="docs/logo-wide.svg" alt="RoomMate" width="460"></picture></p>
+
+<p align="center"><b>Dit hjem som et levende dukkehus i Home Assistant.</b><br>Tryk på en lampe for at tænde den, se hvilken dør der står åben, og byg huset om på mobilen.</p>
+
+<p align="center">
+<a href="https://github.com/Sipper2901/RoomMate/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/Sipper2901/RoomMate?label=version&color=2a55c8"></a>
+<a href="https://github.com/Sipper2901/RoomMate/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Sipper2901/RoomMate/tests.yml?branch=main&label=tests"></a>
+<img alt="Home Assistant 2026.2+" src="https://img.shields.io/badge/Home%20Assistant-2026.2%2B-18bcf2">
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/MIT-ff7a1a"></a>
+</p>
+
+*[English version](README.en.md)*
+
+<img src="docs/hero.webp" width="100%" alt="Huset fra dag til nat: solen går ned, lamperne tændes ét rum ad gangen, og terrassedøren åbnes">
+
+<p align="center">
+
+[Installation](#installation) · [Kom i gang](#kom-i-gang) · [Dashboard](#på-dit-eget-dashboard) · [Begrænsninger](#begrænsninger)
+
+</p>
+
+<table align="center"><tr><td align="center"><img src="docs/rum.webp" width="200" alt="Styr et rum"><br><sub><b>Styr et rum</b></sub></td><td align="center"><img src="docs/tegn.webp" width="200" alt="Tegn på mobilen"><br><sub><b>Tegn på mobilen</b></sub></td><td align="center"><img src="docs/varme.webp" width="200" alt="Se varmen"><br><sub><b>Se varmen</b></sub></td><td align="center"><img src="docs/jul.webp" width="200" alt="Pynt til jul"><br><sub><b>Pynt til jul</b></sub></td></tr></table>
+
+> **Status: første version.** Afprøvet i få hjem indtil nu. Fejl og ønsker er velkomne under [Issues](https://github.com/Sipper2901/RoomMate/issues).
+
+## Det kan den
+
+🏠 **Bygger huset for dig.** Vælg dine områder, så laver RoomMate rum, døre, vinduer, møbler og lamper. Sensorer på døre og vinduer, TV, højttalere og robotstøvsuger sættes ind, hvis de ligger i et område.
+
+💡 **Lys, der ligner jeres.** Hver lampe lyser op i sit eget rum med den farve og styrke, den har i virkeligheden.
+
+👆 **Styring med ét tryk.** Tryk på en lampe for at tænde eller slukke. Hold på et rum for at tage alt lyset i det. Tryk på et rum for at zoome ind og se alle dets enheder.
+
+🌡️ **Overblik.** Åbne døre og vinduer vises på huset, og termometeret farver rummene efter temperatur.
+
+✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og sæt døre, vinduer og cirka 40 slags møbler og enheder ind. Et foto af plantegningen kan bruges som underlag.
+
+🎄 **Årstid og vejr.** Dag og nat følger solen, og sne og regn følger din vejrtjeneste. Huset pyntes til jul, nytår, påske og halloween. Pynten kan slås fra.
+
+🍽️ **MenuMate.** Har du [MenuMate](https://github.com/Sipper2901/MenuMate), vises aftenens ret øverst.
+
+🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
+
+## Installation
+
+<p align="center"><a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Sipper2901&repository=RoomMate&category=integration"><img src="docs/add-to-home-assistant.svg" alt="Tilføj RoomMate til Home Assistant" width="340"></a></p>
+
+Knappen kræver Home Assistant 2026.11 eller nyere, som har **Marketplace** indbygget.
+
+1. Tryk på knappen, hent RoomMate, og genstart Home Assistant.
+2. Gå til **Indstillinger → Enheder og tjenester → Tilføj integration**, og vælg **RoomMate**.
+
+<details><summary>Ældre Home Assistant (2026.2 til 2026.10)</summary>
+
+Åbn HACS → ⋮ → *Custom repositories*, indsæt `https://github.com/Sipper2901/RoomMate`, og vælg typen *Integration*. Fortsæt derefter som ovenfor.
+
+</details>
+
+## Kom i gang
+
+1. Åbn **RoomMate** i sidemenuen.
+2. Tryk **Byg fra mine områder**, og vælg de områder, der er rum i huset.
+3. Tryk på blyanten, og træk rummene på plads. Tryk **Gem**.
+
+Det går nemmest, når dine enheder ligger i områder, og områderne ligger på etager i Home Assistant.
+
+## På dit eget dashboard
+
+```yaml
+type: custom:roommate-card
+floor: Stueplan   # valgfri: start på denne etage
+height: 500       # valgfri: højde i pixels
+```
+
+I en visning af typen *Panel* fylder kortet hele skærmen.
+
+## Godt at vide
+
+- Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
+- Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset.
+- Alle, der kan logge ind i din Home Assistant, kan læse planen og et eventuelt foto af plantegningen.
+- Låse og porte åbner Home Assistants eget vindue, så et fejltryk ikke låser op.
+
+## Begrænsninger
+
+- Rum er rektangler. Et L-formet rum laves af to rum med en *Åbning* imellem.
+- Væggene er skåret over, så man kan se ind. Der er intet tag.
+- Robotstøvsugeren kører rundt i rummet, når den gør rent, men det er ikke dens rigtige rute.
+
+## Udvikling
+
+```sh
+npm ci && npm run build && npm test
+pip install -r requirements_test.txt && pytest tests
+```
+
+Kortets kode ligger i `src/`, og den byggede fil i `custom_components/roommate/frontend/`.
+
+## Licens
+
+[MIT](LICENSE). Licenser for indbyggede biblioteker står i [THIRD_PARTY_LICENSES](custom_components/roommate/frontend/THIRD_PARTY_LICENSES.txt).

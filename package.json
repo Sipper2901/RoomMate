@@ -1,0 +1,17 @@
+{
+  "name": "roommate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Your Home Assistant home in 3D",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@mdi/js": "^7.4.47",
+    "esbuild": "^0.28.2",
+    "three": "^0.185.0"
+  }
+}

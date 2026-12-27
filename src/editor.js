@@ -1,0 +1,262 @@
+import { bounds, wallLines, wallPieces, nearestWall, placeOnWall, footprint, roomAt, uid, buildFromAreas, emptyPlan, roomKind, onWall } from "./plan.js";
+import { CATALOG } from "./i18n.js";
+import { areaInfo, nameOf, dom, OPENING } from "./ha.js";
+import { icon, esc } from "./ui.js";
+
+const DOMAINS = { lamp: ["light", "switch"], floorlamp: ["light", "switch"], tv: ["media_player"], speaker: ["media_player"], vacuum: ["vacuum"], radiator: ["climate", "switch", "sensor"], fireplace: ["climate", "switch", "binary_sensor"] };
+const COLORS = { bath: "#cfe0e2", kitchen: "#f0ddb4", living: "#f3d3b3", bed: "#dcd3e6", kid: "#d8e4c4", office: "#d3dcea", hall: "#e6ddcf", outdoor: "#c8d9ae", room: "#eadfce" };
+const g1 = (n) => Math.round(n * 10) / 10, clone = (o) => JSON.parse(JSON.stringify(o));
+
+// Eget spørgsmål i stedet for browserens, som nogle apps ikke viser
+export const ask = (host, text, t, yes) => new Promise((done) => {
+  const el = document.createElement("div"); el.className = "hello"; el.style.zIndex = 8;
+  el.innerHTML = `<div role="alertdialog"><h2>${esc(text)}</h2><div class="acts"><button class="btn p" data-y>${yes}</button><button class="btn" data-n>${t("cancel")}</button></div></div>`;
+  el.onclick = (e) => { const b = e.target.closest("button"); if (b) { el.remove(); done("y" in b.dataset); } };
+  host.appendChild(el); el.querySelector("[data-n]").focus();
+});
+
+/* ---------- første gang: vælg områder ---------- */
+export function areaPicker(host, hass, t, done, cancel) {
+  const floors = Object.values(hass.floors || {}).sort((a, b) => (a.level ?? 0) - (b.level ?? 0)), areas = Object.values(hass.areas || {});
+  const groups = [...floors.map((f) => ({ id: f.floor_id, name: f.name, areas: areas.filter((a) => a.floor_id === f.floor_id) })), { id: null, name: t("no_floor"), areas: areas.filter((a) => !a.floor_id || !hass.floors?.[a.floor_id]) }].filter((g) => g.areas.length);
+  const el = document.createElement("div"); el.className = "hello";
+  el.innerHTML = `<div><h2>${t("pick_areas")}</h2>${groups.map((g, i) => `<h3>${esc(g.name)}</h3>${g.areas.map((a) => `<label class="ck"><input type="checkbox" data-g="${i}" value="${esc(a.area_id)}" ${(g.id || !floors.length) && !/server|netværk|network|system/i.test(a.name + g.name) ? "checked" : ""}>${esc(a.name)}</label>`).join("")}`).join("")}<div class="acts"><button class="btn p" data-ok>${t("build")}</button><button class="btn" data-no>${t("cancel")}</button></div></div>`;
+  const ok = el.querySelector("[data-ok]"), upd = () => { ok.disabled = !el.querySelector("input:checked"); };
+  el.addEventListener("change", upd); upd();
+  el.querySelector("[data-no]").onclick = () => { el.remove(); cancel?.(); };
+  ok.onclick = () => {
+    const pick = groups.map((g, i) => ({ name: g.id ? g.name : floors.length ? g.name : t("floor") + " 1", areas: [...el.querySelectorAll(`input[data-g="${i}"]:checked`)].map((c) => ({ id: c.value, name: hass.areas[c.value].name, ...areaInfo(hass, c.value) })) }));
+    el.remove(); done(buildFromAreas(pick));
+  };
+  host.appendChild(el);
+}
+
+/* ---------- tegneværktøjet ---------- */
+export class Editor {
+  constructor(host, { plan, hass, t, floor, save, close, toast }) {
+    Object.assign(this, { host, hass, t, save, close, toast, plan: clone(plan) });
+    if (!this.plan.floors.length) this.plan.floors.push({ id: uid("f"), name: t("floor") + " 1", rooms: [], openings: [], items: [] });
+    this.fi = Math.max(0, this.plan.floors.findIndex((f) => f.id === floor));
+    this.hist = []; this.tool = null; this.sel = null; this.ptr = new Map(); this.orig = JSON.stringify(this.plan);
+    this.el = document.createElement("div"); this.el.className = "ed";
+    this.el.innerHTML = `<div class="hd"></div><div class="cv"><svg></svg><div class="hint"></div></div><div class="ft"></div>`;
+    host.appendChild(this.el);
+    this.svg = this.el.querySelector("svg"); this.ft = this.el.querySelector(".ft");
+    this.events(); requestAnimationFrame(() => { this.fit(); this.all(); });
+    this.ro = new ResizeObserver(() => { if (!this.fitted) this.fit(); this.draw(); }); this.ro.observe(this.svg);
+  }
+  get f() { return this.plan.floors[this.fi]; }
+  remove() { this.ro.disconnect(); this.el.remove(); }
+  mark() { this.hist.push(JSON.stringify(this.plan)); if (this.hist.length > 60) this.hist.shift(); }
+  undo() { const s = this.hist.pop(); if (!s) return; this.plan = JSON.parse(s); this.fi = Math.min(this.fi, this.plan.floors.length - 1); this.sel = null; this.all(); }
+  fit() {
+    const W = this.svg.clientWidth, H = this.svg.clientHeight; if (!W || !H) return;
+    const b = bounds(this.f), w = b.x1 - b.x0, h = b.y1 - b.y0; this.s = Math.min((W - 50) / w, (H - 80) / h, 110);
+    this.ox = (W - w * this.s) / 2 - b.x0 * this.s; this.oy = (H - h * this.s) / 2 + 8 - b.y0 * this.s; this.fitted = true;
+  }
+  all() { this.head(); this.draw(); this.foot(); }
+  head() {
+    const h = this.el.querySelector(".hd"), t = this.t;
+    h.innerHTML = `<button class="ib" data-a="close" aria-label="${t("cancel")}">${icon("close")}</button><div class="scroll">${this.plan.floors.map((f, i) => `<button class="tab" data-f="${i}" aria-pressed="${i === this.fi}">${esc(f.name)}</button>`).join("")}<button class="ib" data-a="addf" aria-label="${t("floor")}">${icon("plus")}</button></div><button class="ib" data-a="undo" aria-label="${t("undo")}" ${this.hist.length ? "" : "disabled style='opacity:.35'"}>${icon("undo")}</button><button class="btn p" data-a="save">${t("save")}</button>`;
+    h.onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.f) { if (+b.dataset.f === this.fi) this.panel("floor"); else { this.fi = +b.dataset.f; this.sel = null; this.tool = null; this.fit(); this.all(); } } else if (b.dataset.a === "undo") this.undo();
+      else if (b.dataset.a === "addf") { this.mark(); const p = this.f; this.plan.floors.push({ id: uid("f"), name: `${t("floor")} ${this.plan.floors.length + 1}`, rooms: [], openings: [], items: [] }); this.fi = this.plan.floors.length - 1; void p; this.sel = null; this.all(); } else if (b.dataset.a === "close") { if (JSON.stringify(this.plan) === this.orig || (await ask(this.el, t("discard"), t, t("discard_yes")))) this.close(); } else if (b.dataset.a === "save") {
+        b.disabled = true;
+        const p = clone(this.plan);
+        for (const f of p.floors) { const L = wallLines(f); f.openings = f.openings.filter((o) => L.some((w) => onWall(w, o))); }
+        p.floors = p.floors.filter((f) => f.rooms.length || f.items.length || p.floors.length === 1);
+        if (await this.save(p)) this.close(); else b.disabled = false;
+      }
+    };
+  }
+  X(x) { return x * this.s + this.ox; } Y(y) { return y * this.s + this.oy; }
+  draw() {
+    if (!this.s) return;
+    const f = this.f, s = this.s, X = (n) => this.X(n).toFixed(1), Y = (n) => this.Y(n).toFixed(1), out = [], sel = this.sel;
+    const W = this.svg.clientWidth, H = this.svg.clientHeight;
+    for (let x = Math.ceil(-this.ox / s); x * s + this.ox < W; x++) out.push(`<line x1="${X(x)}" y1="0" x2="${X(x)}" y2="${H}" stroke="#e0d6c4"/>`);
+    for (let y = Math.ceil(-this.oy / s); y * s + this.oy < H; y++) out.push(`<line x1="0" y1="${Y(y)}" x2="${W}" y2="${Y(y)}" stroke="#e0d6c4"/>`);
+    if (f.photo) out.push(`<image href="${esc(f.photo.src)}" x="${X(f.photo.x)}" y="${Y(f.photo.y)}" width="${f.photo.w * s}" height="${f.photo.w * f.photo.ratio * s}" preserveAspectRatio="none" opacity=".6" ${this.tool === "photo" ? 'data-photo="1"' : ""}/>`);
+    const num1 = (n) => n.toLocaleString(this.t.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    for (const r of f.rooms) out.push(`<rect data-id="${r.id}" x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * s}" height="${r.d * s}" fill="${COLORS[r.outdoor ? "outdoor" : r.kind] || COLORS.room}" fill-opacity="${f.photo ? 0.45 : 1}" ${r.outdoor ? 'stroke="#8fa56f" stroke-dasharray="6 5" stroke-width="2"' : ""}/>`);
+    for (const p of wallPieces(f)) { const h = p.o === "h", th = Math.max(4, 0.12 * s); out.push(h ? `<rect pointer-events="none" x="${X(p.a)}" y="${this.Y(p.c) - th / 2}" width="${(p.b - p.a) * s}" height="${th}" fill="${p.h < 1 ? "#b8d3dc" : "#4a4038"}"/>` : `<rect pointer-events="none" x="${this.X(p.c) - th / 2}" y="${Y(p.a)}" width="${th}" height="${(p.b - p.a) * s}" fill="${p.h < 1 ? "#b8d3dc" : "#4a4038"}"/>`); }
+    const items = [...f.items].sort((a, b) => (b.kind === "rug") - (a.kind === "rug"));
+    for (const i of items) {
+      const [w, d] = footprint(i), on = sel === i.id, lamp = ["lamp", "floorlamp"].includes(i.kind), col = on ? "#f2742c" : i.entity ? "#a5601b" : "#8d7d6a";
+      if (lamp) out.push(`<circle data-id="${i.id}" cx="${X(i.x)}" cy="${Y(i.y)}" r="${Math.max(9, 0.2 * s)}" fill="${i.entity ? "#ffc861" : "#fff"}" stroke="${col}" stroke-width="2.5"/>`);
+      else {
+        const small = Math.max(w, d) < 0.3, ww = small ? 0.3 : w, dd = small ? 0.3 : d;
+        out.push(`<rect data-id="${i.id}" x="${X(i.x - ww / 2)}" y="${Y(i.y - dd / 2)}" width="${ww * s}" height="${dd * s}" rx="${Math.min(6, 0.07 * s)}" fill="${on ? "#ffe3cc" : i.kind === "rug" ? "#e3b79e" : "#fffaf0"}" fill-opacity="${i.kind === "rug" ? 0.6 : 0.95}" stroke="${col}" stroke-width="${on ? 2.5 : 1.4}"/>`);
+        const a = ((i.rot || 0) * Math.PI) / 180, L = ((i.rot || 0) % 180 ? w : d) / 2 - 0.07; // stregen viser ryggen
+        if (!small && i.kind !== "rug") { const bx = i.x - Math.sin(a) * L, by = i.y - Math.cos(a) * L, hw = ((i.rot || 0) % 180 ? d : w) / 2 - 0.06; out.push(`<line pointer-events="none" x1="${X(bx - Math.cos(a) * hw)}" y1="${Y(by - Math.sin(a) * hw)}" x2="${X(bx + Math.cos(a) * hw)}" y2="${Y(by + Math.sin(a) * hw)}" stroke="${col}" stroke-width="2.5" stroke-linecap="round"/>`); }
+      }
+    }
+    for (const r of f.rooms) { const fs = Math.max(11, Math.min(15, (r.w * s) / (r.name.length * 0.62 + 1))); out.push(`<text pointer-events="none" x="${X(r.x + r.w / 2)}" y="${Y(r.y + r.d / 2)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#33291f" stroke="#f8f1e4" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(r.name)}</text>`); }
+    const L = wallLines(f);
+    for (const o of f.openings) {
+      const h = o.dir === "h", on = sel === o.id, bad = !L.some((w) => onWall(w, o)), c = bad ? "#c8321e" : on ? "#f2742c" : o.entity ? "#a5601b" : "#7d8d92";
+      out.push(`<line pointer-events="none" x1="${X(o.x - (h ? o.w / 2 : 0))}" y1="${Y(o.y - (h ? 0 : o.w / 2))}" x2="${X(o.x + (h ? o.w / 2 : 0))}" y2="${Y(o.y + (h ? 0 : o.w / 2))}" stroke="${c}" stroke-width="${o.type === "opening" ? 2 : o.type === "window" ? 5 : 3}" ${o.type === "opening" ? 'stroke-dasharray="5 5"' : ""}/>`);
+      if (o.type === "door") out.push(`<path pointer-events="none" d="${h ? `M${X(o.x - o.w / 2)} ${Y(o.y)} V${Y(o.y - o.w)} A${o.w * s} ${o.w * s} 0 0 1 ${X(o.x + o.w / 2)} ${Y(o.y)}` : `M${X(o.x)} ${Y(o.y + o.w / 2)} H${X(o.x - o.w)} A${o.w * s} ${o.w * s} 0 0 1 ${X(o.x)} ${Y(o.y - o.w / 2)}`}" fill="none" stroke="${c}" stroke-width="1.6"/>`);
+      const hit = 26; out.push(h ? `<rect data-id="${o.id}" x="${X(o.x - o.w / 2)}" y="${this.Y(o.y) - hit / 2}" width="${o.w * s}" height="${hit}" fill="transparent"/>` : `<rect data-id="${o.id}" x="${this.X(o.x) - hit / 2}" y="${Y(o.y - o.w / 2)}" width="${hit}" height="${o.w * s}" fill="transparent"/>`);
+    }
+    const r = f.rooms.find((q) => q.id === sel);
+    if (r) {
+      out.push(`<rect pointer-events="none" x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * s}" height="${r.d * s}" fill="none" stroke="#f2742c" stroke-width="3"/>`);
+      for (const [k, x, y] of [["n", r.x + r.w / 2, r.y], ["s", r.x + r.w / 2, r.y + r.d], ["w", r.x, r.y + r.d / 2], ["e", r.x + r.w, r.y + r.d / 2]]) out.push(`<circle data-h="${k}" cx="${X(x)}" cy="${Y(y)}" r="22" fill="transparent"/><circle pointer-events="none" cx="${X(x)}" cy="${Y(y)}" r="8.5" fill="#fff" stroke="#f2742c" stroke-width="3"/>`);
+      out.push(`<text pointer-events="none" x="${X(r.x + r.w / 2)}" y="${this.Y(r.y + r.d / 2) + 17}" text-anchor="middle" font-size="12" font-weight="600" fill="#6d5f4e" stroke="#f8f1e4" stroke-width="3" paint-order="stroke">${num1(r.w)} × ${num1(r.d)} m</text>`);
+    }
+    this.svg.innerHTML = out.join("");
+    this.el.querySelector(".hint").textContent = ["door", "window", "opening"].includes(this.tool) ? this.t("tap_wall") : !sel && f.rooms.length && !this.tool ? this.t("hint") : "";
+  }
+  find(id) { const f = this.f; for (const k of ["rooms", "openings", "items"]) { const o = f[k].find((q) => q.id === id); if (o) return { o, k }; } return null; }
+
+  events() {
+    const at = (e) => { const b = this.svg.getBoundingClientRect(); return { px: e.clientX - b.left, py: e.clientY - b.top }; };
+    const m = (p) => ({ x: (p.px - this.ox) / this.s, y: (p.py - this.oy) / this.s });
+    this.svg.addEventListener("pointerdown", (e) => {
+      this.svg.setPointerCapture(e.pointerId); const p = at(e); this.ptr.set(e.pointerId, p);
+      if (this.ptr.size === 2) { if (this.drag?.moved && this.drag.snap) { this.plan = JSON.parse(this.drag.snap); this.hist.pop(); } const [a, b] = [...this.ptr.values()]; this.drag = null; this.pinch = { d: Math.hypot(a.px - b.px, a.py - b.py), s: this.s, w: m({ px: (a.px + b.px) / 2, py: (a.py + b.py) / 2 }) }; return; }
+      const q = m(p), tg = e.target;
+      if (["door", "window", "opening"].includes(this.tool)) { const n = nearestWall(this.f, q.x, q.y); if (n) { this.mark(); const o = { id: uid("o"), type: this.tool, ...placeOnWall(n, this.tool === "door" ? 0.85 : 1.3) }; this.f.openings.push(o); this.sel = o.id; this.tool = null; this.all(); } return; }
+      const d = { p, q, snap: JSON.stringify(this.plan) };
+      if (tg.dataset.photo) { d.type = "photo"; d.o = { ...this.f.photo }; } else if (tg.dataset.h) { d.type = "edge"; d.h = tg.dataset.h; this.edge(d); } else if (tg.dataset.id) { d.type = "obj"; d.id = tg.dataset.id; const h = this.find(d.id); d.o = { ...h.o }; d.k = h.k; if (h.k === "rooms") this.grab(d, h.o); } else { d.type = "pan"; d.ox = this.ox; d.oy = this.oy; }
+      this.drag = d;
+    });
+    this.svg.addEventListener("pointermove", (e) => {
+      if (!this.ptr.has(e.pointerId)) return; const p = at(e); this.ptr.set(e.pointerId, p);
+      if (this.pinch && this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], c = this.pinch; this.s = Math.min(260, Math.max(12, (c.s * Math.hypot(a.px - b.px, a.py - b.py)) / c.d)); this.ox = (a.px + b.px) / 2 - c.w.x * this.s; this.oy = (a.py + b.py) / 2 - c.w.y * this.s; return this.draw(); }
+      const d = this.drag; if (!d) return;
+      if (!d.moved) { if (Math.hypot(p.px - d.p.px, p.py - d.p.py) < 6) return; d.moved = true; if (d.type !== "pan") this.hist.push(d.snap); if (d.id && this.sel !== d.id) { this.sel = d.id; } }
+      const q = m(p), dx = q.x - d.q.x, dy = q.y - d.q.y;
+      if (d.type === "pan") { this.ox = d.ox + p.px - d.p.px; this.oy = d.oy + p.py - d.p.py; } else if (d.type === "photo") { this.f.photo.x = d.o.x + dx; this.f.photo.y = d.o.y + dy; } else if (d.type === "edge") this.moveEdge(d, d.h === "n" || d.h === "s" ? dy : dx);
+      else if (d.k === "rooms") this.moveRoom(d, dx, dy);
+      else { const o = this.find(d.id).o; if (d.k === "openings") { const n = nearestWall(this.f, d.o.x + dx, d.o.y + dy, 1.2); if (n) Object.assign(o, placeOnWall(n, d.o.w)); } else this.moveItem(o, d.o.x + dx, d.o.y + dy); }
+      this.draw();
+    });
+    const up = (e) => {
+      this.ptr.delete(e.pointerId); if (this.ptr.size < 2) this.pinch = null;
+      const d = this.drag; this.drag = null; if (!d) return;
+      if (!d.moved && e.type === "pointerup") { if (d.type === "obj") this.sel = d.id; else if (d.type === "pan") { this.sel = null; this.pan = null; } }
+      this.all();
+    };
+    this.svg.addEventListener("pointerup", up); this.svg.addEventListener("pointercancel", up);
+    this.svg.addEventListener("wheel", (e) => { e.preventDefault(); const p = at(e), w = m(p); this.s = Math.min(260, Math.max(12, this.s * (e.deltaY < 0 ? 1.12 : 0.89))); this.ox = p.px - w.x * this.s; this.oy = p.py - w.y * this.s; this.draw(); }, { passive: false });
+  }
+  onEdge(r, o) { return o.dir === "h" ? (Math.abs(o.y - r.y) < 0.12 || Math.abs(o.y - r.y - r.d) < 0.12) && o.x > r.x && o.x < r.x + r.w : (Math.abs(o.x - r.x) < 0.12 || Math.abs(o.x - r.x - r.w) < 0.12) && o.y > r.y && o.y < r.y + r.d; }
+  grab(d, r) {
+    const f = this.f, others = f.rooms.filter((q) => q.id !== r.id && !q.outdoor);
+    d.with = [...f.items.filter((i) => roomAt(f, i.x, i.y)?.id === r.id), ...f.openings.filter((o) => this.onEdge(r, o) && !others.some((q) => this.onEdge(q, o)))].map((o) => ({ id: o.id, x: o.x, y: o.y }));
+  }
+  moveRoom(d, dx, dy) {
+    const f = this.f, r = this.find(d.id).o, others = f.rooms.filter((q) => q.id !== d.id), snap = (v, len, ed) => { let best = g1(v), bd = 0.22; for (const e of ed) for (const c of [e, e - len]) if (Math.abs(c - v) < bd) { bd = Math.abs(c - v); best = c; } return best; };
+    r.x = snap(d.o.x + dx, r.w, others.flatMap((q) => [q.x, q.x + q.w])); r.y = snap(d.o.y + dy, r.d, others.flatMap((q) => [q.y, q.y + q.d]));
+    for (const w of d.with) { const o = this.find(w.id).o; o.x = w.x + r.x - d.o.x; o.y = w.y + r.y - d.o.y; }
+  }
+  edge(d) { // at trække i en væg flytter også naborummet, der deler den
+    const f = this.f, r = this.find(this.sel).o, h = d.h === "n" || d.h === "s", c = { n: r.y, s: r.y + r.d, w: r.x, e: r.x + r.w }[d.h];
+    const lap = (q) => (h ? q.x < r.x + r.w - 0.05 && q.x + q.w > r.x + 0.05 : q.y < r.y + r.d - 0.05 && q.y + q.d > r.y + 0.05);
+    d.c = c; d.horiz = h; d.parts = [];
+    for (const q of f.rooms) { if (q !== r && !lap(q)) continue; const lo = h ? q.y : q.x, len = h ? q.d : q.w; if (Math.abs(lo - c) < 0.06) d.parts.push({ id: q.id, side: "lo", lo, len }); else if (Math.abs(lo + len - c) < 0.06) d.parts.push({ id: q.id, side: "hi", lo, len }); }
+    d.ops = f.openings.filter((o) => o.dir === (h ? "h" : "v") && Math.abs((h ? o.y : o.x) - c) < 0.12).map((o) => o.id);
+    d.min = Math.max(...d.parts.filter((p) => p.side === "hi").map((p) => p.lo + 0.8), -1e3); d.max = Math.min(...d.parts.filter((p) => p.side === "lo").map((p) => p.lo + p.len - 0.8), 1e3);
+    d.lines = f.rooms.filter((q) => !d.parts.some((p) => p.id === q.id)).flatMap((q) => (h ? [q.y, q.y + q.d] : [q.x, q.x + q.w]));
+  }
+  moveEdge(d, by) {
+    let c = g1(d.c + by); for (const l of d.lines) if (Math.abs(l - d.c - by) < 0.2) c = l; c = Math.min(d.max, Math.max(d.min, c));
+    for (const p of d.parts) { const q = this.find(p.id).o, lo = p.side === "lo" ? c : p.lo, len = p.side === "lo" ? p.lo + p.len - c : c - p.lo; if (d.horiz) { q.y = lo; q.d = len; } else { q.x = lo; q.w = len; } }
+    for (const id of d.ops) this.find(id).o[d.horiz ? "y" : "x"] = c;
+  }
+  moveItem(o, x, y) {
+    const r = roomAt(this.f, x, y), [w, d] = footprint(o); o.x = Math.round(x * 20) / 20; o.y = Math.round(y * 20) / 20; if (!r) return;
+    const s = 0.22, e = 0.08; // klikker på plads ind mod væggen
+    if (Math.abs(x - w / 2 - r.x) < s) o.x = r.x + w / 2 + e; else if (Math.abs(r.x + r.w - x - w / 2) < s) o.x = r.x + r.w - w / 2 - e;
+    if (Math.abs(y - d / 2 - r.y) < s) o.y = r.y + d / 2 + e; else if (Math.abs(r.y + r.d - y - d / 2) < s) o.y = r.y + r.d - d / 2 - e;
+  }
+
+  foot() {
+    const t = this.t, h = this.sel && this.find(this.sel);
+    if (this.pan) return;
+    if (h) return this.inspect(h);
+    this.ft.innerHTML = `<div class="tools">${[["room", "room"], ["door", "doorc"], ["window", "winc"], ["opening", "open"], ["thing", "sofa"], ["photo", "photo"], ["more", "more"]].map(([k, i]) => `<button data-t="${k}" aria-pressed="${this.tool === k}">${icon(i)}${t(k)}</button>`).join("")}</div>`;
+    this.ft.onclick = (e) => {
+      const k = e.target.closest("[data-t]")?.dataset.t; if (!k) return;
+      if (k === "room") { this.mark(); const b = bounds(this.f), has = this.f.rooms.length, r = { id: uid("r"), name: t("room"), kind: "room", x: has ? b.x1 : 0, y: has ? b.y0 : 0, w: 3, d: 3 }; this.f.rooms.push(r); this.sel = r.id; this.fit(); this.all(); } else if (["thing", "photo", "more"].includes(k)) this.panel(k); else { this.tool = this.tool === k ? null : k; this.all(); }
+    };
+  }
+  entities(doms, classes) {
+    const S = this.hass.states;
+    return Object.keys(S).filter((e) => (!doms || doms.includes(dom(e))) && (!classes || dom(e) !== "binary_sensor" || classes.includes(S[e].attributes.device_class))).map((e) => [e, nameOf(this.hass, e)]).sort((a, b) => a[1].localeCompare(b[1]));
+  }
+  entField(o, doms, classes) {
+    const cur = o.entity || "", list = this.entities(doms, classes);
+    return `<label class="full">${this.t("entity")}<select data-p="entity"><option value="">${this.t("none")}</option>${cur && !list.some(([e]) => e === cur) ? `<option value="${esc(cur)}" selected>${esc(nameOf(this.hass, cur))}</option>` : ""}${list.map(([e, n]) => `<option value="${esc(e)}" ${e === cur ? "selected" : ""}>${esc(n)}${n === e ? "" : ` (${esc(e)})`}</option>`).join("")}</select></label>`;
+  }
+  inspect({ o, k }) {
+    const t = this.t, num = (p, v, l) => `<label>${l}<input type="number" inputmode="decimal" step="0.1" min="0.2" max="40" data-p="${p}" value="${+v.toFixed(2)}"></label>`;
+    let html;
+    if (k === "rooms") {
+      const areas = Object.values(this.hass.areas || {}).sort((a, b) => a.name.localeCompare(b.name));
+      html = `<label>${t("name")}<input data-p="name" value="${esc(o.name)}"></label><label>${t("area")}<select data-p="area"><option value="">${t("none")}</option>${areas.map((a) => `<option value="${esc(a.area_id)}" ${a.area_id === o.area ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>${num("w", o.w, t("width"))}${num("d", o.d, t("depth"))}<label>${t("flooring")}<select data-p="floor"><option value="">${t("auto") && "–"}</option>${["wood", "dark", "tile", "concrete", "carpet", "grass", "paving", "deck"].map((x) => `<option value="${x}" ${x === o.floor ? "selected" : ""}>${t(x)}</option>`).join("")}</select></label><label class="ck" style="margin-top:18px"><input type="checkbox" data-p="outdoor" ${o.outdoor ? "checked" : ""}>${t("outdoor")}</label>`;
+    } else if (k === "openings") html = `${o.type === "opening" ? "" : this.entField(o, ["binary_sensor", "cover", "lock"], OPENING)}${num("w", o.w, t("width"))}`;
+    else { const [w, d] = footprint({ ...o, rot: 0 }); html = `${this.entField(o, DOMAINS[o.kind])}${num("w", w, t("width"))}${num("d", d, t("depth"))}`; }
+    this.ft.innerHTML = `<div class="hd"><b style="flex:1;padding-left:8px;font-size:17px">${esc(k === "rooms" ? o.name : k === "items" ? t(o.kind) : t(o.type))}</b>${k === "items" ? `<button class="ib" data-a="rot" aria-label="${t("rotate")}">${icon("rotate")}</button><button class="ib" data-a="copy" aria-label="${t("copy")}">${icon("copy")}</button>` : ""}<button class="ib" data-a="del" aria-label="${t("del")}" style="color:#ff9b7d">${icon("del")}</button><button class="btn" data-a="ok">${t("done")}</button></div><div class="insp" style="padding-top:0">${html}</div>`;
+    this.ft.onclick = (e) => {
+      const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+      if (a !== "ok") this.mark();
+      if (a === "rot") { o.rot = ((o.rot || 0) + 90) % 360; this.draw(); this.head(); return; }
+      if (a === "copy") { const c = { ...o, id: uid("t"), x: o.x + 0.4, y: o.y + 0.4 }; delete c.entity; this.f.items.push(c); this.sel = c.id; }
+      if (a === "del") { this.f[k] = this.f[k].filter((q) => q !== o); this.sel = null; }
+      if (a === "ok") this.sel = null;
+      this.all();
+    };
+    this.ft.onchange = (e) => {
+      const p = e.target.dataset.p; if (!p) return; this.mark();
+      if (p === "outdoor") { o.outdoor = e.target.checked; } else if (p === "w" || p === "d") { const v = parseFloat(e.target.value.replace(",", ".")); if (v >= 0.1 && v <= 60) o[p] = v; } else if (e.target.value.trim()) o[p] = e.target.value.trim(); else if (p !== "name") delete o[p];
+      if (p === "name" && k === "rooms") { const q = roomKind(o.name).kind; o.kind = q; if (q === "outdoor") o.outdoor = true; }
+      if (p === "area" && o.area && o.name === t("room")) { o.name = this.hass.areas[o.area].name; o.kind = roomKind(o.name).kind; this.foot(); }
+      this.head(); this.draw();
+    };
+  }
+  panel(kind) {
+    const t = this.t, f = this.f, P = this.plan, end = () => { this.pan = null; this.tool = null; this.all(); };
+    this.sel = null; this.pan = kind; this.ft.onchange = null;
+    const hd = (x) => `<div class="hd"><b style="flex:1;padding-left:8px;font-size:17px">${x}</b><button class="btn" data-a="ok">${t("done")}</button></div>`;
+    if (kind === "thing") {
+      this.ft.innerHTML = `${hd(t("choose_thing"))}<div class="cat">${CATALOG.map((k) => `<button data-k="${k}">${t(k)}</button>`).join("")}</div>`;
+      this.ft.onclick = (e) => {
+        const k = e.target.closest("[data-k]")?.dataset.k; if (e.target.closest("[data-a]")) return end(); if (!k) return;
+        this.mark(); const c = { x: (this.svg.clientWidth / 2 - this.ox) / this.s, y: (this.svg.clientHeight / 2 - this.oy) / this.s }, r = roomAt(f, c.x, c.y) || f.rooms[0], it = { id: uid("t"), kind: k, x: g1(r ? r.x + r.w / 2 : c.x), y: g1(r ? r.y + r.d / 2 : c.y), rot: 0 };
+        f.items.push(it); this.pan = null; this.sel = it.id; this.all();
+      };
+    } else if (kind === "photo") {
+      this.tool = "photo"; this.draw();
+      this.ft.innerHTML = `${hd(t("photo"))}<div class="insp" style="padding-top:0"><div class="full" style="color:var(--dim)">${t("photo_txt")}</div><button class="btn p" data-a="pick">${t("photo_pick")}</button>${f.photo ? `<label>${t("photo_w")}<input type="number" step="0.1" min="1" max="80" value="${f.photo.w}"></label><button class="btn r" data-a="rm">${t("photo_del")}</button>` : ""}<input type="file" accept="image/*" hidden></div>`;
+      this.ft.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } };
+      this.ft.onchange = async (e) => {
+        if (e.target.type === "number") { const v = parseFloat(e.target.value); if (v > 0) { this.mark(); f.photo.w = v; this.draw(); } return; }
+        const file = e.target.files[0]; if (!file) return;
+        try {
+          const im = await createImageBitmap(file), k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+          const b = bounds(f); this.mark(); f.photo = { src: c.toDataURL("image/jpeg", 0.72), x: b.x0, y: b.y0, w: f.rooms.length ? g1(b.x1 - b.x0) : 10, ratio: c.height / c.width }; this.fit(); this.panel("photo");
+        } catch { this.toast(t("failed")); }
+      };
+    } else if (kind === "floor") {
+      this.ft.innerHTML = `${hd(t("floor"))}<div class="insp" style="padding-top:0"><label>${t("name")}<input value="${esc(f.name)}"></label>${P.floors.length > 1 ? `<button class="btn r" data-a="del" style="align-self:end">${t("del_floor")}</button>` : ""}</div>`;
+      this.ft.onchange = (e) => { if (e.target.value.trim()) { this.mark(); f.name = e.target.value.trim(); this.head(); } };
+      this.ft.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "del") { this.mark(); P.floors.splice(this.fi, 1); this.fi = 0; this.fit(); } if (a) end(); };
+    } else {
+      const we = this.entities(["weather"]);
+      this.ft.innerHTML = `${hd(t("more"))}<div class="insp" style="padding-top:0"><label>${t("season")}<select data-p="season">${["auto", "off", "christmas", "newyear", "easter", "halloween"].map((s) => `<option value="${s}" ${s === (P.season || "auto") ? "selected" : ""}>${t(s)}</option>`).join("")}</select></label><label>${t("weather_ent")}<select data-p="weather"><option value="">–</option>${we.map(([e, n]) => `<option value="${esc(e)}" ${e === P.weather ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label class="full">${t("north")}<input type="number" min="0" max="359" data-p="north" value="${P.north || 0}"></label>${this.hass.demo ? "" : `<button class="btn" data-a="exp">${t("export")}</button>`}<button class="btn" data-a="imp">${t("import")}</button><button class="btn r full" data-a="re">${t("rebuild")}</button><input type="file" accept=".json,application/json" hidden></div>`;
+      this.ft.onchange = async (e) => {
+        if (e.target.type === "file") { try { const p = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(p.floors) || !p.floors.every((x) => Array.isArray(x.rooms) && Array.isArray(x.items) && Array.isArray(x.openings))) throw 0; this.mark(); this.plan = { ...emptyPlan(), ...p }; if (!this.plan.floors.length) throw 0; this.fi = 0; this.fit(); end(); } catch { this.toast(t("bad_file")); } return; }
+        this.mark(); const p = e.target.dataset.p; if (p === "north") P.north = parseFloat(e.target.value) || 0; else if (e.target.value) P[p] = e.target.value; else delete P[p]; this.head();
+      };
+      this.ft.onclick = (e) => {
+        const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "imp") this.ft.querySelector("[type=file]").click();
+        if (a === "exp") { const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([JSON.stringify(P)], { type: "application/json" })); l.download = "roommate-plan.json"; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5e3); }
+        if (a === "re") areaPicker(this.el, this.hass, t, async (p) => { if (!(await ask(this.el, t("replace"), t, t("replace_yes")))) return; this.mark(); this.plan = { ...P, floors: p.floors }; this.fi = 0; this.fit(); end(); });
+      };
+    }
+  }
+}

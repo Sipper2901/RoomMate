@@ -1,0 +1,54 @@
+// Demohus med opfundne enheder. Bruges til prøvesiden og til skærmbilleder.
+import "../src/view.js";
+const L = (n, on, b = 200, rgb = [255, 188, 110]) => [on ? "on" : "off", { friendly_name: n, ...(on && { brightness: b, rgb_color: rgb }), supported_color_modes: ["brightness"] }];
+const S = (n, v, dc, u) => [String(v), { friendly_name: n, device_class: dc, unit_of_measurement: u }];
+const B = (n, on, dc) => [on ? "on" : "off", { friendly_name: n, device_class: dc }];
+const A = {
+  entre: ["Entré", "stue", { "light.entre": L("Entrélampe", false), "binary_sensor.hoveddoer": B("Hoveddør", false, "door"), "sensor.entre_t": S("Temperatur", 19.4, "temperature", "°C") }],
+  bad: ["Badeværelse", "stue", { "light.bad": L("Spejllys", false), "sensor.bad_t": S("Temperatur", 22.8, "temperature", "°C"), "sensor.bad_f": S("Fugt", 58, "humidity", "%") }],
+  koekken: ["Køkken", "stue", { "light.koekken": L("Køkkenlampe", true, 220), "switch.opvask": ["on", { friendly_name: "Opvaskemaskine" }], "sensor.koekken_t": S("Temperatur", 21.6, "temperature", "°C") }],
+  stue: ["Stue", "stue", { "light.spisebord": L("Lampe over spisebordet", true, 235), "light.gulvlampe": L("Gulvlampe", true, 130, [255, 158, 84]), "media_player.tv": ["playing", { friendly_name: "TV", device_class: "tv", media_title: "Filmaften", volume_level: 0.32 }], "vacuum.robot": ["docked", { friendly_name: "Robotstøvsuger" }], "climate.stue": ["heat", { friendly_name: "Radiator", temperature: 21, current_temperature: 21.3 }], "binary_sensor.terrasse": B("Terrassedør", false, "door"), "binary_sensor.stuevindue": B("Stuevindue", false, "window"), "sensor.stue_t": S("Temperatur", 21.3, "temperature", "°C") }],
+  terrasse: ["Terrasse", "stue", { "light.terrasse": L("Terrasselys", false) }],
+  kontor: ["Kontor", "sal", { "light.kontor": L("Kontorlampe", false), "switch.printer": ["on", { friendly_name: "3D-printer" }], "sensor.kontor_t": S("Temperatur", 23.7, "temperature", "°C") }],
+  repos: ["Repos", "sal", { "light.repos": L("Reposlampe", false) }],
+  barn: ["Børneværelse", "sal", { "light.barn": L("Natlampe", true, 70, [255, 120, 150]), "sensor.barn_t": S("Temperatur", 20.4, "temperature", "°C") }],
+  sove: ["Soveværelse", "sal", { "light.sove": L("Loftslampe", false), "cover.gardin": ["open", { friendly_name: "Rullegardin", device_class: "shade", current_position: 100 }], "binary_sensor.sovevindue": B("Soveværelsesvindue", true, "window"), "sensor.sove_t": S("Temperatur", 17.6, "temperature", "°C") }],
+  bad2: ["Bad ovenpå", "sal", { "light.bad2": L("Badlampe", false), "sensor.bad2_t": S("Temperatur", 21.9, "temperature", "°C") }],
+};
+const R = (id, kind, x, y, w, d, o = {}) => ({ id, name: A[id][0], area: id, kind, x, y, w, d, ...o });
+const O = (id, type, dir, x, y, w, entity) => ({ id, type, dir, x, y, w, ...(entity && { entity }) });
+let n = 0; const I = (kind, x, y, rot = 0, o = {}) => ({ id: "i" + n++, kind, x, y, rot, ...o });
+export const demoPlan = {
+  v: 1, name: "Demohuset", season: "auto", north: 20, floors: [
+    { id: "f0", name: "Stueplan", rooms: [R("entre", "hall", 0, 0, 2.3, 3), R("bad", "bath", 2.3, 0, 2.2, 3), R("koekken", "kitchen", 4.5, 0, 3.7, 3.4, { floor: "tile" }), R("stue", "living", 0, 3, 8.2, 4.4), R("terrasse", "outdoor", 0, 7.4, 8.2, 2.5, { outdoor: true })].map((r) => (r.id === "koekken" ? { ...r, d: 3 } : r)),
+      openings: [O("o1", "door", "h", 0.8, 0, 0.95, "binary_sensor.hoveddoer"), O("o2", "door", "v", 2.3, 2.2, 0.8), O("o3", "opening", "h", 1.2, 3, 1.3), O("o4", "opening", "h", 5.7, 3, 1.9), O("o5", "window", "h", 3.4, 0, 0.8), O("o6", "window", "h", 6.2, 0, 1.6), O("o7", "door", "h", 5.2, 7.4, 1.1, "binary_sensor.terrasse"), O("o8", "window", "h", 2.2, 7.4, 1.9, "binary_sensor.stuevindue"), O("o9", "window", "v", 0, 5.2, 1.5), O("o10", "window", "v", 8.2, 4.4, 1.3)],
+      items: [I("lamp", 1.15, 1.5, 0, { entity: "light.entre" }), I("dresser", 1.99, 0.9, 270, { w: 1, d: 0.36 }), I("rug", 0.8, 0.9, 0, { w: 1, d: 0.7 }), I("lamp", 3.4, 1.5, 0, { entity: "light.bad" }), I("toilet", 4.2, 2.45, 270), I("sink", 3.4, 0.35, 0), I("shower", 2.85, 0.55), I("counter", 6.5, 0.41, 0, { w: 2.9 }), I("fridge", 4.95, 0.42), I("dishwasher", 7.79, 1.15, 270, { entity: "switch.opvask" }), I("island", 6.3, 1.85, 0, { w: 1.6, d: 0.7 }), I("lamp", 6.3, 1.85, 0, { entity: "light.koekken" }),
+        I("tv", 0.31, 6.1, 90, { entity: "media_player.tv" }), I("rug", 1.9, 6.05, 90, { w: 2.3, d: 1.6 }), I("sofa", 3.15, 6.05, 270), I("coffee", 1.85, 6.05, 90), I("armchair", 1.9, 4.6, 0), I("floorlamp", 3.2, 4.7, 0, { entity: "light.gulvlampe" }), I("plant", 0.4, 7.0), I("shelf", 0.28, 3.95, 90, { w: 1.3 }),
+        I("table", 6.3, 5.2, 0, { w: 1.9 }), I("chair", 5.8, 4.5), I("chair", 6.8, 4.5), I("chair", 5.8, 5.9, 180), I("chair", 6.8, 5.9, 180), I("lamp", 6.3, 5.2, 0, { entity: "light.spisebord" }), I("vacuum", 4.4, 3.35, 0, { entity: "vacuum.robot" }), I("radiator", 8.05, 5.6, 270, { entity: "climate.stue" }), I("plant", 7.8, 7.0, 0, { w: 0.55 }),
+        I("roundtable", 2.0, 8.6), I("chair", 1.2, 8.6, 90), I("chair", 2.8, 8.6, 270), I("lounger", 6.1, 8.75, 180), I("lounger", 7.1, 8.75, 180), I("bbq", 0.5, 9.4), I("lamp", 4.2, 8.6, 0, { entity: "light.terrasse" }), I("plant", 7.85, 7.9)] },
+    { id: "f1", name: "1. sal", rooms: [R("kontor", "office", 0, 0, 3, 3), R("repos", "hall", 3, 0, 2.2, 3), R("barn", "kid", 5.2, 0, 3, 3), R("sove", "bed", 0, 3, 5.2, 4.4), R("bad2", "bath", 5.2, 3, 3, 4.4)],
+      openings: [O("p1", "door", "v", 3, 2.2, 0.85), O("p2", "door", "v", 5.2, 2.2, 0.85), O("p3", "door", "h", 4.4, 3, 0.85), O("p4", "door", "v", 5.2, 6.4, 0.8), O("p5", "window", "h", 1.5, 0, 1.4), O("p6", "window", "h", 6.7, 0, 1.4), O("p7", "window", "h", 2.4, 7.4, 2, "binary_sensor.sovevindue"), O("p8", "window", "v", 8.2, 5.2, 1)],
+      items: [I("desk", 1.2, 0.46), I("chair", 1.2, 1.1, 180), I("printer3d", 2.6, 0.42, 0, { entity: "switch.printer" }), I("shelf", 0.28, 2.1, 90, { w: 1.4 }), I("lamp", 1.5, 1.5, 0, { entity: "light.kontor" }), I("plant", 0.4, 0.4), I("stairs", 3.6, 1.35), I("lamp", 4.5, 1.4, 0, { entity: "light.repos" }), I("single", 7.6, 1.15), I("desk", 6.0, 2.55, 180, { w: 1.1, d: 0.55 }), I("rug", 6.4, 1.3, 0, { w: 1.3, d: 1.1 }), I("lamp", 6.6, 1.5, 0, { entity: "light.barn" }), I("shelf", 5.75, 0.27, 0, { w: 0.8 }),
+        I("bed", 1.2, 5.2, 90), I("dresser", 0.35, 3.6, 90, { w: 0.7 }), I("wardrobe", 2.0, 3.4, 0, { w: 2 }), I("rug", 2.7, 5.3, 90, { w: 1.9, d: 1.1 }), I("lamp", 2.6, 5.2, 0, { entity: "light.sove" }), I("armchair", 4.5, 6.7, 180), I("plant", 4.7, 5.0, 0, { w: 0.55 }), I("bathtub", 7.7, 5.6, 270, { w: 1.7 }), I("toilet", 6.0, 3.45), I("sink", 7.2, 3.35, 0, { w: 1.2 }), I("washer", 5.6, 4.6, 90), I("lamp", 6.7, 5.0, 0, { entity: "light.bad2" })] }],
+};
+const EN = { Entré: "Hall", Badeværelse: "Bathroom", Køkken: "Kitchen", Stue: "Living room", Terrasse: "Terrace", Kontor: "Office", Repos: "Landing", Børneværelse: "Kids' room", Soveværelse: "Bedroom", "Bad ovenpå": "Upstairs bath", Stueplan: "Ground floor", "1. sal": "First floor", Demohuset: "Demo home",
+  Entrélampe: "Hall light", Hoveddør: "Front door", Temperatur: "Temperature", Fugt: "Humidity", Spejllys: "Mirror light", Køkkenlampe: "Kitchen light", Opvaskemaskine: "Dishwasher", "Lampe over spisebordet": "Dining table light", Gulvlampe: "Floor lamp", Filmaften: "Movie night", Robotstøvsuger: "Robot vacuum", Radiator: "Radiator", Terrassedør: "Terrace door", Stuevindue: "Living room window", Terrasselys: "Terrace light", Kontorlampe: "Office light", "3D-printer": "3D printer", Reposlampe: "Landing light", Natlampe: "Night light", Loftslampe: "Ceiling light", Rullegardin: "Roller blind", Soveværelsesvindue: "Bedroom window", Badlampe: "Bathroom light", "Kylling i karry": "Chicken curry", Vejret: "Weather" };
+const tr = (o) => JSON.parse(JSON.stringify(o), (k, v) => (["name", "friendly_name", "media_title", "state"].includes(k) && EN[v]) || v);
+export const demoPlanFor = (lang) => (lang === "en" ? tr(demoPlan) : structuredClone(demoPlan));
+const NAMES = { da: { docked: "I ladestationen", cleaning: "Gør rent", paused: "På pause", returning: "Kører hjem", open: "Åben", closed: "Lukket", playing: "Afspiller", heat: "Varme" }, en: { docked: "Docked", cleaning: "Cleaning", paused: "Paused", returning: "Returning", open: "Open", closed: "Closed", playing: "Playing", heat: "Heat" } };
+export function demoHass(lang = "da") { const h = lang === "en" ? tr(base("en")) : base(lang); h.formatEntityState = (s) => NAMES[lang][s.state] ?? (s.attributes.unit_of_measurement ? `${Number(s.state).toLocaleString(lang)} ${s.attributes.unit_of_measurement}` : s.state); return h; }
+function base(lang = "da") {
+  const states = {}, entities = {}, areas = {}, floors = { stue: { floor_id: "stue", name: "Stueplan", level: 0 }, sal: { floor_id: "sal", name: "1. sal", level: 1 } };
+  for (const [id, [name, floor_id, ents]] of Object.entries(A)) { areas[id] = { area_id: id, name, floor_id }; for (const [e, [state, attributes]] of Object.entries(ents)) { states[e] = { entity_id: e, state, attributes }; entities[e] = { entity_id: e, area_id: id }; } }
+  states["sensor.koekken_menumate_dagens_ret"] = { state: "Kylling i karry", attributes: { friendly_name: "MenuMate Dagens ret" } };
+  states["sun.sun"] = { state: "below_horizon", attributes: { elevation: -20, azimuth: 300 } }; states["weather.hjem"] = { state: "snowy", attributes: { temperature: -1, temperature_unit: "°C", friendly_name: "Vejret" } };
+  return { demo: true, states, entities, areas, floors, devices: {}, language: lang, locale: { language: lang }, user: { is_admin: true } };
+}
+// Lader som om, enhederne svarer
+export function wire(view, h) {
+  const set = (e, state, at = {}) => { h = { ...h, states: { ...h.states, [e]: { ...h.states[e], state: state ?? h.states[e].state, attributes: { ...h.states[e].attributes, ...at } } } }; push(); };
+  const push = () => { h.callService = svc; view.hass = h; };
+  const svc = async (d, s, data, t) => { for (const e of [].concat(t.entity_id)) { const c = h.states[e], lit = (on) => set(e, on ? "on" : "off", d === "light" && on ? { brightness: data.brightness_pct ? data.brightness_pct * 2.55 : c.attributes.brightness || 200, rgb_color: c.attributes.rgb_color || [255, 188, 110] } : {});
+    if (s === "toggle") lit(c.state !== "on"); else if (s === "turn_on") lit(true); else if (s === "turn_off") lit(false); else if (s === "media_play_pause") set(e, c.state === "playing" ? "paused" : "playing"); else if (s === "volume_set") set(e, null, data); else if (d === "vacuum") set(e, { start: "cleaning", pause: "paused", return_to_base: "docked" }[s]); else if (s === "set_temperature") set(e, null, data); else if (d === "cover") set(e, s === "open_cover" ? "open" : s === "close_cover" ? "closed" : null); } };
+  push(); return { set, get h() { return h; } };
+}

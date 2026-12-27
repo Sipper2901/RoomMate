@@ -1,0 +1,58 @@
+import asyncio
+from playwright.async_api import async_playwright
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
+        pg=await b.new_page(viewport={"width":390,"height":800},has_touch=True)
+        errs=[];pg.on("pageerror",lambda e:errs.append(str(e)))
+        await pg.goto("http://localhost:8765/dev/shot.html?season=off")
+        await pg.wait_for_function("window.v&&v.sc");await pg.wait_for_timeout(500)
+        ev=pg.evaluate
+        def ok(n,x): print("OK  " if x else "FEJL",n)
+        # tryk på lampe i 3D
+        pos=await ev("()=>{const f=v.sc.floors[0],l=f.lamps.find(q=>q.it.entity==='light.gulvlampe');return v.sc.project(f,l.it.x,l.shade.position.y,l.it.y)}")
+        await pg.mouse.click(pos["x"],pos["y"]);ok("tryk på lampe slukker",await ev("()=>c.h.states['light.gulvlampe'].state==='off'"))
+        pos=await ev("()=>v.sc.project(v.sc.floors[0],6.9,0,8.2)")
+        await pg.mouse.click(pos["x"],pos["y"]);ok("tryk på rum åbner arket",await ev("()=>v.room==='terrasse'&&!!v.shadowRoot.querySelector('.sheet')"))
+        await pg.locator(".sheet .sw").first.click();ok("kontakt i arket",await ev("()=>c.h.states['light.terrasse'].state==='on'"))
+        await pg.locator(".sheet input[type=range]").first.fill("40");ok("dæmp",await ev("()=>Math.round(c.h.states['light.terrasse'].attributes.brightness)===102"))
+        await pg.locator(".sheet [data-a=back]").click();ok("tilbage",await ev("()=>v.room===null&&!v.shadowRoot.querySelector('.sheet')"))
+        await ev("()=>c.set('binary_sensor.hoveddoer','on')");await ev("()=>{v.sc.stop();for(let i=0;i<30;i++)v.sc.step(.1)}")
+        ok("døren går op",await ev("()=>v.sc.floors[0].doors.find(d=>d.op.entity==='binary_sensor.hoveddoer').a>1.2"))
+        await ev("()=>c.set('vacuum.robot','cleaning')");await ev("()=>{for(let i=0;i<20;i++)v.sc.step(.1)}")
+        ok("robotten kører",await ev("()=>{const q=v.sc.floors[0].vacs[0];return Math.hypot(q.v.position.x-q.it.x,q.v.position.z-q.it.y)>.2}"))
+        await pg.locator("[data-x=lights]").click();n=await pg.locator(".sheet .row").count();ok(f"liste over tændt lys ({n})",n>=3)
+        await pg.locator(".sheet [data-a=off]").click();ok("sluk alt",await ev("()=>!Object.entries(c.h.states).some(([k,s])=>k.startsWith('light.')&&s.state==='on')"))
+        await pg.locator(".sheet [data-a=back]").click()
+        # editor
+        await pg.locator("[data-x=edit]").click();await pg.wait_for_timeout(300)
+        P="v.ed.plan.floors[0]"
+        s=await ev("()=>{const b=v.ed.svg.getBoundingClientRect();return {x:b.x+v.ed.ox,y:b.y+v.ed.oy,s:v.ed.s}}")
+        X=lambda x:s["x"]+x*s["s"];Y=lambda y:s["y"]+y*s["s"]
+        async def drag(a,c):
+            await pg.mouse.move(X(a[0]),Y(a[1]));await pg.mouse.down();await pg.mouse.move(X((a[0]+c[0])/2),Y((a[1]+c[1])/2),steps=4);await pg.mouse.move(X(c[0]),Y(c[1]),steps=4);await pg.mouse.up()
+        await pg.mouse.click(X(5.0),Y(3.6))
+        ok("vælg rum",await ev("()=>v.ed.sel==='stue'"))
+        s=await ev("()=>{const b=v.ed.svg.getBoundingClientRect();return {x:b.x+v.ed.ox,y:b.y+v.ed.oy,s:v.ed.s}}")
+        await ev("()=>{v.ed.s*=.55;v.ed.ox=60;v.ed.oy=20;v.ed.draw()}")
+        s=await ev("()=>{const b=v.ed.svg.getBoundingClientRect();return {x:b.x+v.ed.ox,y:b.y+v.ed.oy,s:v.ed.s}}")
+        await drag((4.1,3),(4.1,2.6))
+        r=await ev(f"()=>{P}.rooms.map(r=>[r.id,r.y,r.d])");ok("træk i fælles væg flytter begge sider "+str(r[:4]),abs(r[3][1]-2.6)<.06 and abs(r[0][2]-2.6)<.06)
+        ok("dørene følger med",await ev(f"()=>{P}.openings.find(o=>o.id==='o3').y<2.7"))
+        await pg.locator(".ed [data-a=ok]").click();await pg.locator("[data-t=window]").click();n0=await ev(f"()=>{P}.openings.length")
+        await pg.mouse.click(X(8.2),Y(6.6));ok("nyt vindue på væggen",await ev(f"()=>{P}.openings.length")==n0+1)
+        await pg.locator(".ed [data-a=del]").click();ok("slet",await ev(f"()=>{P}.openings.length")==n0)
+        await pg.locator("[data-t=thing]").click();await pg.locator("[data-k=lamp]").click();await pg.locator(".insp select").select_option("light.sove")
+        ok("ny lampe med enhed",await ev(f"()=>{P}.items.at(-1).entity==='light.sove'"))
+        await pg.screenshot(path="/tmp/insp.png")
+        await pg.locator(".ed [data-a=undo]").click();ok("fortryd",await ev(f"()=>!{P}.items.at(-1).entity"))
+        await pg.locator(".ed [data-t=room]").click();ok("nyt rum",await ev(f"()=>{P}.rooms.length===6"))
+        await pg.locator(".insp [data-p=name]").fill("<b>Altan");await pg.locator(".insp [data-p=name]").press("Tab")
+        ok("altan er udendørs",await ev(f"()=>{P}.rooms.at(-1).outdoor===true"))
+        await pg.locator(".ed [data-a=ok]").click();await pg.locator("[data-t=more]").click();await pg.wait_for_timeout(100);await pg.screenshot(path="/tmp/more.png")
+        await pg.locator(".ft [data-a=ok]").click();await pg.locator(".ed [data-a=save]").click();await pg.wait_for_timeout(500)
+        ok("gemt og tilbage i 3D",await ev("()=>!v.ed&&window.saved.floors[0].rooms.length===6&&!!v.sc"))
+        ok("navne bliver ikke til HTML",await ev("()=>!v.shadowRoot.querySelector('.labels b b')&&[...v.shadowRoot.querySelectorAll('.lb')].some(e=>e.textContent.includes('<b>Altan'))"))
+        print("fejl i siden:",errs)
+        await b.close()
+asyncio.run(main())

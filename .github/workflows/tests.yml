@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      # Den byggede fil ligger i repoet, så Marketplace kan bruge den. Den skal passe til koden.
+      - run: npm run build && git diff --exit-code custom_components
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements_test.txt
+      # Brug den udgave af habluetooth, som Home Assistant selv kræver. Den nyeste passer ikke altid til testpakken.
+      - run: pip install "$(grep '^habluetooth==' "$(python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt")"
+      - run: ruff check custom_components tests && ruff format --check custom_components tests
+      - run: python -m pytest tests -q

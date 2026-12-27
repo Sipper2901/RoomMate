@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dit hus i 3D",
+        "description": "RoomMate lægger et punkt i sidemenuen. Åbn det bagefter, og byg huset ud fra dine områder."
+      }
+    }
+  }
+}
