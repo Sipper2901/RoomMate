@@ -31,6 +31,8 @@
 
 👆 **One-tap control.** Tap a lamp to switch it. Hold a room for all its lights. Tap a room to zoom in and see every device.
 
+🪟 **Doors and windows that open.** If a door or window has a sensor, it swings open in the home when it is open. If the sensor is missing, tap *Edit* and then the door, and choose it.
+
 🌡️ **Overview.** Open doors and windows show on the home, and the thermometer colours rooms by temperature.
 
 ⏪ **Replay the day.** Drag the timeline and see lights, doors and who was home during the last 24 hours.
@@ -91,8 +93,11 @@
 
 🇬🇧 🇩🇰 **English and Danish.** RoomMate follows the language of your Home Assistant. Other languages get English.
 
+🎨 **Your own look.** Choose colour, style and light or dark under **⋯**.
+
 ## Together with the other Mate apps
 
+- ⚡ **[WattMate](https://github.com/Sipper2901/WattMate) at the bottom.** See use and price right now on a bar. Tap it for prices and machines, or tap the dishwasher in the home to start it.
 - 📍 **See it on the thing.** The running washer from [WattMate](https://github.com/Sipper2901/WattMate), the printer from [PrintMate](https://github.com/Sipper2901/PrintMate), tasks from [FixMate](https://github.com/Sipper2901/FixMate) and the bin to put out from [PostMate](https://github.com/Sipper2901/PostMate) get a badge in the home. The device on the thing must be the same in both apps.
 - 📋 **Today.** The button at the top gathers it all, also dinner from [MenuMate](https://github.com/Sipper2901/MenuMate) and orders from [BarMate](https://github.com/Sipper2901/BarMate). A tap opens the right app.
 

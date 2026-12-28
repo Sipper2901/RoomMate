@@ -225,13 +225,22 @@ export class HouseScene {
   opening(f, op, add, std) {
     const h = op.dir === "h", w = op.w;
     if (op.type === "window") {
-      const glass = add(h ? box(op.x, SILL, op.y, w, WALL_H - SILL, 0.03, "#ffffff", 0) : box(op.x, SILL, op.y, 0.03, WALL_H - SILL, w, "#ffffff", 0),
-        new THREE.MeshStandardMaterial({ color: "#9fd0de", transparent: true, opacity: 0.35, roughness: 0.1 }), false);
+      // Med en sensor er den ene halvdel en ramme, der kan svinge ud. Den fjerneste lodrette hører til den
+      const glassy = () => new THREE.MeshStandardMaterial({ color: "#9fd0de", transparent: true, opacity: 0.35, roughness: 0.1 }), half = op.entity ? w / 2 : w, mid = op.entity ? -w / 4 : 0;
+      let glass = add(h ? box(op.x + mid, SILL, op.y, half, WALL_H - SILL, 0.03, "#ffffff", 0) : box(op.x, SILL, op.y + mid, 0.03, WALL_H - SILL, half, "#ffffff", 0), glassy(), false);
       const fr = [];
+      if (op.entity) {
+        const p = new THREE.Group(), tall = WALL_H - SILL - 0.05, bar = (x, y, bw, bh) => box(x, y, 0, bw, bh, 0.055, "#ffffff", 0), out = this.outward(f.fl, op);
+        glass = new THREE.Mesh(box(-half / 2, SILL + 0.02, 0, half - 0.06, tall, 0.025, "#ffffff", 0), glassy());
+        const sash = new THREE.Mesh(mergeGeometries([bar(-0.03, SILL + 0.02, 0.05, tall), bar(-half + 0.04, SILL + 0.02, 0.05, tall), bar(-half / 2, SILL + 0.02, half - 0.04, 0.05), bar(-half / 2, WALL_H - 0.08, half - 0.04, 0.05)]), std({ vertexColors: true })); sash.castShadow = true; p.add(glass, sash);
+        // Hængslet sidder i siden, og vinduet åbner væk fra rummet
+        p.position.set(h ? op.x + w / 2 : op.x, 0, h ? op.y : op.y - w / 2 + w); const base = h ? 0 : -Math.PI / 2; p.rotation.y = base; f.g.add(p);
+        f.doors.push({ op, p, base, a: 0, to: 0, glass, wide: h ? out : -out });
+      }
       for (const s of [-1, 0, 1]) fr.push(h ? box(op.x + (s * (w - 0.04)) / 2, SILL, op.y, 0.04, WALL_H - SILL, 0.07, "#ffffff", 0) : box(op.x, SILL, op.y + (s * (w - 0.04)) / 2, 0.07, WALL_H - SILL, 0.04, "#ffffff", 0));
       fr.push(h ? box(op.x, WALL_H - 0.03, op.y, w, 0.03, 0.08, "#ffffff", 0) : box(op.x, WALL_H - 0.03, op.y, 0.08, 0.03, w, "#ffffff", 0));
       add(mergeGeometries(fr), std({ vertexColors: true }));
-      f.doors.push({ op, glass });
+      if (!op.entity) f.doors.push({ op, glass });
     } else if (op.type === "door") {
       const p = new THREE.Group(), leaf = new THREE.Mesh(mergeGeometries([box(w / 2, 0.01, 0, w - 0.03, WALL_H - 0.05, 0.045, "#ffffff", 0), box(w - 0.12, 0.95, 0, 0.1, 0.025, 0.12, "#6b6e74", 0)]), std({ vertexColors: true, color: op.entity ? "#c98a4b" : "#e9dfcf", roughness: 0.6 }));
       leaf.castShadow = leaf.receiveShadow = true; p.add(leaf);
@@ -242,6 +251,9 @@ export class HouseScene {
       p.rotation.y = base + dr.a; f.g.add(p); f.doors.push(dr);
     }
   }
+
+  // Hvilken side af vinduet der er ude: 1 er mod større x eller y
+  outward(fl, op) { const h = op.dir === "h", at = (d) => fl.rooms.some((r) => { const x = op.x + (h ? 0 : d), y = op.y + (h ? d : 0); return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.d && !r.outdoor; }); return at(0.3) && !at(-0.3) ? -1 : 1; }
 
   // Hvilke etager der vises, og hvor de står
   show(id) { this.shown = id; this.layout(); this.frame(); }
@@ -320,7 +332,7 @@ export class HouseScene {
     for (const f of this.floors) this.lightFloor(f);
     for (const f of this.floors) {
       for (const v of f.vacs) { v.on = s.cleaning(v.it); const q = s.robot?.(v.it) || null; v.at = q?.at || null; v.room = q?.room || null; this.trail(f, v, q?.path || []); }
-      for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
+      for (const d of f.doors) if (d.op.entity) { d.to = s.open(d.op) ? 1.35 * (d.wide || 1) : 0; if (d.glass) { d.glass.material.color.set(d.to ? "#ffb35c" : "#9fd0de"); d.glass.material.opacity = d.to ? 0.75 : 0.35; } }
       for (const m of f.rooms.values()) { m.userData.alarm = s.alarm(m.userData.room); if (!m.userData.alarm) m.material.emissive.set("#000"); const t = s.heat ? s.temp(m.userData.room) : null; m.material.color.copy(s.heat || s.power ? (t == null ? new THREE.Color("#77736d") : heatColor(t)) : s.cover ? mix(m.userData.base, "#6b665f", 0.85) : new THREE.Color(m.userData.base)); }
     }
     this.heat = !!(s.heat || s.power || s.cover); this.glow(s.power || []); this.cover(!!s.cover, s.cover?.planned, s.cover?.live || (() => false), s.open); this.folk(s.people || []); this.applyEnv(); this.touch();
@@ -539,8 +551,10 @@ export class HouseScene {
     let near = null;
     for (const f of this.floors) if (f.g.visible) for (const l of f.lamps) if (l.it.entity) { const q = this.project(f, l.it.x, l.shade.position.y, l.it.y), d = Math.hypot(q.x - (e.clientX - b.left), q.y - (e.clientY - b.top)); if (d < 22 && (!near || d < near.d)) near = { d, l }; }
     for (const f of this.floors) if (f.g.visible) for (const c of f.cams) if (c.it.entity) { const q = this.project(f, c.it.x, c.y, c.it.y), d = Math.hypot(q.x - (e.clientX - b.left), q.y - (e.clientY - b.top)); if (d < 24 && (!near || d < near.d)) near = { d, l: c }; }
+    // Maskiner, WattMate kan starte, åbnes med det samme
+    let tool = null; if (!near && this.cb.tool) for (const f of this.floors) if (f.g.visible) for (const it of f.fl.items) if (it.entity && this.cb.tool(it)) { const q = this.project(f, it.x, 0.7, it.y), d = Math.hypot(q.x - (e.clientX - b.left), q.y - (e.clientY - b.top)); if (d < 30 && (!tool || d < tool.d)) tool = { d, it }; }
     const hit = ray.intersectObjects(this.floors.filter((f) => f.g.visible).flatMap((f) => [...f.rooms.values()]))[0];
-    return { lamp: near?.l.it, room: hit?.object.userData.room };
+    return { lamp: near?.l.it, tool: tool?.it, room: hit?.object.userData.room };
   }
   taps() {
     const el = this.gl.domElement; let s = null;
