@@ -23,11 +23,12 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import address, ai, building
+from . import address, ai, building, mates
 from .away import Away
 from .const import (
     ADDRESS_TOKEN,
@@ -199,6 +200,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         )
         websocket_api.async_register_command(hass, ws_subscribe)
         websocket_api.async_register_command(hass, ws_get)
+        websocket_api.async_register_command(hass, ws_mates)
         websocket_api.async_register_command(hass, ws_site)
         websocket_api.async_register_command(hass, ws_address)
         websocket_api.async_register_command(hass, ws_models)
@@ -214,6 +216,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
     room_mate = entry.runtime_data = RoomMate(hass, url, entry, str(version))
     await room_mate.load()
     hass.data[DOMAIN]["current"] = room_mate
+    entry.async_on_unload(mates.join(hass, DOMAIN, "RoomMate", f"/{PANEL_URL}"))
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
 
     entry.async_on_unload(room_mate.away.stop)
@@ -255,6 +258,46 @@ def ws_subscribe(
             connection.send_message(message)
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, _send)
+    connection.send_result(msg["id"])
+    _send()
+
+
+@websocket_api.websocket_command({vol.Required("type"): "roommate/mates/subscribe"})
+@callback
+def ws_mates(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Det, de andre Mate-apps har til i dag, så det kan vises på tingene i huset."""
+    waiting: Callable[[], None] | None = None
+
+    @callback
+    def _send(_now: Any = None) -> None:
+        nonlocal waiting
+        waiting = None
+        rows = [
+            {**row, "id": f"{app}:{row.get('id')}", "app": app}
+            for app, found in mates.ask(hass, "today", DOMAIN).items()
+            for row in found
+            if row.get("text")
+        ]
+        connection.send_message(websocket_api.event_message(msg["id"], {"rows": rows[:60]}))
+
+    @callback
+    def _news(_app: str = "") -> None:
+        """Flere nyheder lige efter hinanden bliver til én."""
+        nonlocal waiting
+        if waiting is None:
+            waiting = async_call_later(hass, 1, _send)
+
+    leave = [async_dispatcher_connect(hass, s, _news) for s in (mates.APPS, mates.NEWS)]
+
+    @callback
+    def _stop() -> None:
+        for stop in (*leave, waiting):
+            if stop:
+                stop()
+
+    connection.subscriptions[msg["id"]] = _stop
     connection.send_result(msg["id"])
     _send()
 

@@ -121,6 +121,18 @@ export function power(hass, plan) {
   }
   return out;
 }
+// Det, de andre Mate-apps har til i dag, sat på den ting i huset, det handler om. Uden en ting: på rummet, eller kun i listen
+const LEVELS = ["now", "today", "running", "info"];
+export function mates(hass, plan, rows) {
+  const dev = (e) => hass.entities?.[e]?.device_id, area = (d, e) => hass.entities?.[e]?.area_id || hass.devices?.[d || dev(e)]?.area_id, all = plan.floors.flatMap((f) => f.items.map((i) => [f, i])), level = (r) => (LEVELS.includes(r.level) ? LEVELS.indexOf(r.level) : 9);
+  return (rows || []).map((r) => {
+    const E = r.entities || [], D = new Set([...(r.devices || []), ...E.map(dev)].filter(Boolean)), bin = r.app === "postmate" && r.id === "postmate:waste";
+    const hit = all.find(([, i]) => i.entity && E.includes(i.entity)) || all.find(([, i]) => i.entity && D.has(dev(i.entity))) || all.find(([, i]) => bin && i.kind === "bin");
+    if (hit) { const [f, i] = hit; return { ...r, f, item: i, room: f.rooms.find((q) => inRoom(q, i)), x: i.x, y: i.y }; }
+    const A = new Set([...[...D].map((d) => area(d)), ...E.map((e) => area(null, e))].filter(Boolean)), at = A.size && each(plan).find(([, q]) => A.has(q.area));
+    return at ? { ...r, f: at[0], room: at[1], x: middle(at[1])[0], y: at[1].y + at[1].d * 0.3 } : { ...r };
+  }).sort((a, b) => level(a) - level(b) || (Date.parse(a.when) || 9e15) - (Date.parse(b.when) || 9e15));
+}
 export const watts = (hass, w) => { const l = hass.locale?.language || hass.language || "en"; return Math.abs(w) >= 1000 ? `${(w / 1000).toLocaleString(l, { maximumFractionDigits: 1 })} kW` : `${Math.round(w).toLocaleString(l)} W`; };
 // Ting, der skal ses til: lavt batteri og enheder, Home Assistant har mistet forbindelsen til
 export const LOW = 20;

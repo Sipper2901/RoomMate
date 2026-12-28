@@ -7,7 +7,7 @@ class Base extends HTMLElement {
   get hass() { return this._hass; }
   connectedCallback() { this.start(); }
   disconnectedCallback() { clearTimeout(this.again); if (this.failed) this.failed = this.loading = false; // ellers prøves der aldrig igen, når kortet vises næste gang
-    this.unsub?.then((u) => u()).catch(() => {}); this.unsub = null; }
+    for (const k of ["unsub", "unmates"]) { this[k]?.then((u) => u()).catch(() => {}); this[k] = null; } }
   async start() {
     if (!this._hass || !this.isConnected) return;
     if (!this.view && !this.loading) {
@@ -22,6 +22,7 @@ class Base extends HTMLElement {
       const u = (this.unsub = this._hass.connection.subscribeMessage((m) => { this.data = m; this.push(); }, { type: "roommate/homes/subscribe" }));
       // lige efter en genstart kan RoomMate mangle et øjeblik. Så prøves igen
       u.catch(() => { if (this.unsub === u) { this.unsub = null; clearTimeout(this.again); this.again = setTimeout(() => this.start(), 3000); } });
+      if (!this.unmates) { const m = (this.unmates = this._hass.connection.subscribeMessage((x) => { if (this.view) this.view.mates = x.rows; }, { type: "roommate/mates/subscribe" })); m.catch(() => { if (this.unmates === m) this.unmates = null; }); } // de andre Mate-apps
     }
   }
   fixed() { return this._config?.home || this.panel?.config?.home || null; }

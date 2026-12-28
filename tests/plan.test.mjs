@@ -220,3 +220,18 @@ test("godnat-tjekket finder det, der mangler", () => {
   const N = night(hass, { floors: [{ rooms: [{ ...room("a", 0, 0, 4, 4), area: "x" }], items: [], openings: [] }] }, ["light.a", "light.b"]);
   assert.deepEqual(N, { lights: ["light.a"], tv: ["media_player.tv"], locks: ["lock.d"], open: ["binary_sensor.v", "cover.port"] });
 });
+test("de andre Mate-apps sættes på den rigtige ting, og det vigtigste kommer først", async () => {
+  const { mates } = await import("../src/ha.js");
+  const hass = { states: {}, devices: { d1: { area_id: "bad" }, d2: { area_id: "gang" } }, entities: { "sensor.vask_w": { device_id: "d1" }, "switch.vask": { device_id: "d1" }, "sensor.gang_w": { device_id: "d2" } } };
+  const bath = { id: "b", name: "Bad", area: "bad", x: 0, y: 0, w: 3, d: 3 }, hall = { id: "g", name: "Gang", area: "gang", x: 3, y: 0, w: 3, d: 3 };
+  const plan = { floors: [{ id: "f", rooms: [bath, hall], openings: [], items: [{ kind: "washer", entity: "switch.vask", x: 1, y: 1 }, { kind: "bin", x: 5, y: 1 }] }] };
+  const got = mates(hass, plan, [
+    { id: "wattmate:a", app: "wattmate", level: "running", text: "Vask", entities: ["sensor.vask_w"] },
+    { id: "postmate:waste", app: "postmate", level: "today", text: "Affald" },
+    { id: "fixmate:1", app: "fixmate", level: "now", text: "Filter", devices: ["d2"] },
+    { id: "menumate:dinner", app: "menumate", level: "today", when: "2026-01-01T17:00:00Z", text: "Mad" },
+    { id: "x:1", app: "x", level: "ukendt", text: "Andet" },
+  ]);
+  assert.deepEqual(got.map((r) => [r.text, r.item?.kind, r.room?.name]), [["Filter", undefined, "Gang"], ["Mad", undefined, undefined], ["Affald", "bin", "Gang"], ["Vask", "washer", "Bad"], ["Andet", undefined, undefined]]);
+  assert.deepEqual(mates(hass, plan, undefined), []);
+});

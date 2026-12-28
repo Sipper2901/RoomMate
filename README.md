@@ -91,6 +91,13 @@
 
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
 
+## Sammen med de andre Mate-apps
+
+- 📍 **Se det på tingen.** Vaskemaskinen, der kører, fra [WattMate](https://github.com/Sipper2901/WattMate), printeren fra [PrintMate](https://github.com/Sipper2901/PrintMate), opgaver fra [FixMate](https://github.com/Sipper2901/FixMate) og skraldespanden, der skal ud, fra [PostMate](https://github.com/Sipper2901/PostMate) får et mærke i huset. Enheden på tingen skal være den samme i begge apps.
+- 📋 **I dag.** Knappen øverst samler det hele, også aftensmaden fra [MenuMate](https://github.com/Sipper2901/MenuMate) og bestillinger fra [BarMate](https://github.com/Sipper2901/BarMate). Et tryk åbner den rigtige app.
+
+Du behøver ikke de andre apps. Er en af dem ikke installeret, vises det, der hører til den, slet ikke.
+
 ## Installation
 
 <p align="center"><a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Sipper2901&repository=RoomMate&category=integration"><img src="docs/add-to-home-assistant.svg" alt="Tilføj RoomMate til Home Assistant" width="340"></a></p>
