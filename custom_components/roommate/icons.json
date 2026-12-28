@@ -1,0 +1,13 @@
+{
+  "services": {
+    "good_night": {
+      "service": "mdi:weather-night"
+    },
+    "cosy_lights": {
+      "service": "mdi:candle"
+    },
+    "find_thing": {
+      "service": "mdi:magnify"
+    }
+  }
+}

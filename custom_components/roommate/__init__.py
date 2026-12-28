@@ -8,11 +8,19 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
+import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.storage import Store
@@ -34,10 +42,13 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .guard import Guard
 from .homes import ConflictError, Homes, migrate
+from .house import House
 from .library import ModelError
 from .models import Models, ModelView, UploadView
 from .plan import PlanError
+from .voice import Voice
 
 BUSY = 11
 SIGNAL = f"{DOMAIN}_homes"
@@ -66,7 +77,10 @@ class RoomMate:
         self.models = Models(hass, entry, self.agent)
         self._store = HomeStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._panels: dict[str, str] = {}
-        self.away = Away(hass, lambda: self.homes.homes)
+        self.house = House(hass, lambda: self.homes.homes)
+        self.away = Away(hass, self.house)
+        self.guard = Guard(hass, self.house)
+        self.voice = Voice(hass, self.house)
         self.site_lock = asyncio.Lock()
         self.site_cache: dict[str, list[dict[str, Any]]] = {}
 
@@ -74,11 +88,14 @@ class RoomMate:
         self.homes = Homes(await self._store.async_load())
         await self.models.load()
         await self.away.load()
+        await self.guard.load()
+        self.voice.listen()
         await self.update_panels()
 
     async def changed(self) -> None:
         await self._store.async_save(self.homes.as_dict())
         await self.update_panels()
+        self.guard.watch()
         async_dispatcher_send(self.hass, SIGNAL)
 
     async def update_panels(self) -> None:
@@ -186,6 +203,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_address)
         websocket_api.async_register_command(hass, ws_models)
         websocket_api.async_register_command(hass, ws_ai)
+        websocket_api.async_register_command(hass, ws_alerts)
+        _register_services(hass)
         hass.http.register_view(ModelView())
         hass.http.register_view(UploadView())
         for command in COMMANDS:
@@ -198,6 +217,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
 
     entry.async_on_unload(room_mate.away.stop)
+    entry.async_on_unload(room_mate.guard.stop)
+    entry.async_on_unload(room_mate.voice.stop)
     entry.async_on_unload(room_mate.remove_panels)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -381,6 +402,69 @@ async def ws_ai(
         connection.send_error(msg["id"], "ai", str(err))
         return
     connection.send_result(msg["id"], {"plan": plan})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommate/homes/alerts",
+        vol.Optional("settings"): dict,
+        vol.Optional("test", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_alerts(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Hvem får besked, og om hvad?"""
+    if (room_mate := _loaded(hass)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
+        return
+    guard = room_mate.guard
+    if "settings" in msg:
+        await guard.change(msg["settings"])
+    if msg["test"]:
+        await guard.test()
+    connection.send_result(msg["id"], {"settings": guard.settings, "phones": guard.phones()})
+
+
+def _register_services(hass: HomeAssistant) -> None:
+    def house() -> House:
+        if (room_mate := _loaded(hass)) is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+        return room_mate.house
+
+    async def good_night(call: ServiceCall) -> ServiceResponse:
+        found = house()
+        left = await found.shut_down() if call.data["shut_down"] else found.left()
+        return {key: [found.name(e) for e in ids] for key, ids in left.items()}
+
+    async def cosy_lights(call: ServiceCall) -> ServiceResponse:
+        found = house()
+        return {"lights": [found.name(e) for e in await found.cosy()]}
+
+    async def find_thing(call: ServiceCall) -> ServiceResponse:
+        hit = house().find(call.data["name"])
+        return dict(zip(("name", "place", "room"), hit, strict=True)) if hit else {"name": None}
+
+    optional, only = SupportsResponse.OPTIONAL, SupportsResponse.ONLY
+    hass.services.async_register(
+        DOMAIN,
+        "good_night",
+        good_night,
+        vol.Schema({vol.Optional("shut_down", default=True): cv.boolean}),
+        supports_response=optional,
+    )
+    hass.services.async_register(
+        DOMAIN, "cosy_lights", cosy_lights, vol.Schema({}), supports_response=optional
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "find_thing",
+        find_thing,
+        vol.Schema({vol.Required("name"): cv.string}),
+        supports_response=only,
+    )
 
 
 def _command(name: str, schema: dict[Any, Any], action: Callable[[Homes, dict[str, Any]], Any]):

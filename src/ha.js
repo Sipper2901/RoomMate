@@ -1,4 +1,5 @@
 // Alt, der læser fra Home Assistant: hvilke enheder hører til hvilket område, og hvad er tændt.
+import { inRoom as within, middle } from "./plan.js";
 export const dom = (e) => (e || "").split(".")[0];
 export const OFFLINE = ["unavailable", "unknown"];
 const SHOW = ["light", "switch", "fan", "cover", "climate", "media_player", "vacuum", "lock", "humidifier", "camera", "lawn_mower", "binary_sensor", "sensor"];
@@ -94,7 +95,7 @@ export function unplaced(hass, plan) {
 }
 
 const each = (plan) => plan.floors.flatMap((f) => f.rooms.map((r) => [f, r]));
-const inRoom = (r, o) => o.x >= r.x && o.x < r.x + r.w && o.y >= r.y && o.y < r.y + r.d;
+const inRoom = (r, o) => within(r, o.x, o.y);
 // Røg, vand og gas, og døre og vinduer, der har stået åbne længe
 export function alarms(hass, plan, now) {
   const idx = areaIndex(hass), out = [], seen = new Set();
@@ -131,7 +132,7 @@ export function health(hass, plan) {
   for (const [k, L] of by) {
     if (D[k]?.entry_type === "service" || L.some((e) => quiet.has(e))) continue;
     const p = at.get(k), [f, r] = p ? [p.f, p.f.rooms.find((q) => inRoom(q, p.o))] : rooms.get(E[L[0]].area_id || D[k]?.area_id) || [...L].map((e) => rooms.get(E[e].area_id)).find(Boolean) || [], main = p?.o.entity && hass.states[p.o.entity] ? p.o.entity : L.find((e) => !E[e].entity_category) || L[0]; if (!f) continue;
-    const spot = { f, room: r, x: p ? p.o.x : r.x + r.w * 0.5, y: p ? p.o.y : r.y + r.d * 0.25, name: D[k]?.name_by_user || D[k]?.name || nameOf(hass, main) };
+    const spot = { f, room: r, x: p ? p.o.x : middle(r)[0], y: p ? p.o.y : r.y + r.d * 0.25, name: D[k]?.name_by_user || D[k]?.name || nameOf(hass, main) };
     if (L.every((e) => hass.states[e].state === "unavailable")) { out.push({ kind: "offline", entity: main, ...spot }); continue; }
     const bat = L.filter((e) => hass.states[e].attributes.device_class === "battery"), v = bat.filter((e) => dom(e) === "sensor").map((e) => [parseFloat(hass.states[e].state), e]).filter(([n]) => Number.isFinite(n)).sort((a, b) => a[0] - b[0])[0], flag = bat.find((e) => dom(e) === "binary_sensor" && hass.states[e].state === "on");
     if ((v && v[0] <= LOW) || (flag && !v)) out.push({ kind: "battery", v: v ? Math.round(v[0]) : null, entity: v ? v[1] : flag, ...spot });
@@ -145,4 +146,16 @@ export function stirred(a, b, plan) {
     const L = new Set([...(idx[r.area] || []), ...f.items.filter((i) => i.entity && inRoom(r, i)).map((i) => i.entity), ...f.openings.filter((o) => o.entity && inRoom({ x: r.x - 0.1, y: r.y - 0.1, w: r.w + 0.2, d: r.d + 0.2 }, o)).map((o) => o.entity)]);
     for (const e of L) { const p = a.states[e], q = b.states[e]; if (!p || !q || p.state === q.state || OFFLINE.includes(p.state) || OFFLINE.includes(q.state)) continue; const d = dom(e), dc = q.attributes.device_class; if (d === "binary_sensor" && q.state === "on" && ["motion", "occupancy", "presence", ...OPENING].includes(dc)) return { room: r, entity: e }; if (["light", "lock", "cover"].includes(d)) light ||= { room: r, entity: e }; }
   } return light;
+}
+
+// Godnat-tjekket: lys og TV, der er tændt, døre, der ikke er låst, og alt, der står åbent. house.py svarer det samme
+export function night(hass, plan, lamps) {
+  const S = hass.states, idx = areaIndex(hass), all = new Set(lamps), out = { lights: [], tv: [], locks: [], open: [] };
+  for (const [, r] of each(plan)) for (const e of idx[r.area] || []) if (!r.hide?.includes(e)) all.add(e);
+  for (const f of plan.floors) for (const o of [...f.items, ...f.openings]) if (o.entity && S[o.entity]) all.add(o.entity);
+  for (const e of [...all].sort()) {
+    const s = S[e], d = dom(e), dc = s.attributes.device_class;
+    if (lamps.includes(e)) { if (s.state === "on") out.lights.push(e); } else if (d === "lock") { if (["unlocked", "open"].includes(s.state)) out.locks.push(e); } else if (d === "media_player") { if (dc === "tv" && ["on", "playing", "paused", "idle"].includes(s.state)) out.tv.push(e); } else if ((d === "binary_sensor" && OPENING.includes(dc) && s.state === "on") || (d === "cover" && ["garage", "gate", "door"].includes(dc) && ["open", "opening"].includes(s.state))) out.open.push(e);
+  }
+  return out;
 }

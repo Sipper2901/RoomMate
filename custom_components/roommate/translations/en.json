@@ -40,6 +40,35 @@
     },
     "away_no_history": {
       "message": "There is not enough history yet. Vacation lights needs at least one day of lights turned on and off."
+    },
+    "not_loaded": {
+      "message": "RoomMate is not set up."
+    }
+  },
+  "services": {
+    "good_night": {
+      "name": "Good night",
+      "description": "Turns off lights and TVs and locks doors in the home. The answer also lists what is open. Doors, windows and gates are not closed.",
+      "fields": {
+        "shut_down": {
+          "name": "Turn off and lock",
+          "description": "Turn this off to only be told what is left."
+        }
+      }
+    },
+    "cosy_lights": {
+      "name": "Cosy lights",
+      "description": "Turns on warm, dimmed lights in the living room, kitchen and hall."
+    },
+    "find_thing": {
+      "name": "Find a thing",
+      "description": "Answers where a thing is kept.",
+      "fields": {
+        "name": {
+          "name": "Thing",
+          "description": "The name of what you are looking for."
+        }
+      }
     }
   }
 }

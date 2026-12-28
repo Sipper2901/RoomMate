@@ -8,14 +8,13 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import week
 from .const import DOMAIN
+from .house import House
 
 STEP = timedelta(seconds=30)
 
@@ -23,9 +22,9 @@ STEP = timedelta(seconds=30)
 class Away:
     """Ugen gemmes, når det slås til. Så virker det også, når historikken er slettet."""
 
-    def __init__(self, hass: HomeAssistant, homes: Callable[[], list[dict[str, Any]]]) -> None:
+    def __init__(self, hass: HomeAssistant, house: House) -> None:
         self.hass = hass
-        self.homes = homes
+        self.lights = house.lights
         self.on = False
         self.events: list[dict[str, Any]] = []
         self.lit: set[str] = set()
@@ -53,36 +52,6 @@ class Away:
             "lights": len({e["e"] for e in self.events}),
             "next": week.upcoming(self.events, dt_util.now()) if self.on else None,
         }
-
-    @callback
-    def lights(self) -> list[str]:
-        """Lamperne i husene: dem, der er sat ind, og dem i rummenes områder."""
-        entities, devices = er.async_get(self.hass), dr.async_get(self.hass)
-        found: set[str] = set()
-        for home in self.homes():
-            for floor in home["plan"]["floors"]:
-                found.update(i["entity"] for i in floor["items"] if i.get("entity"))
-                for room in floor["rooms"]:
-                    if not (area := room.get("area")):
-                        continue
-                    here = {e.entity_id for e in er.async_entries_for_area(entities, area)}
-                    for device in dr.async_entries_for_area(devices, area):
-                        here.update(
-                            e.entity_id
-                            for e in er.async_entries_for_device(entities, device.id)
-                            if not e.area_id
-                        )
-                    found.update(here - set(room.get("hide") or []))
-        out = []
-        for entity_id in found:
-            state = self.hass.states.get(entity_id)
-            entry = entities.async_get(entity_id)
-            if state is None or state.domain != "light" or (entry and entry.hidden_by):
-                continue
-            if state.attributes.get("is_hue_group") or state.attributes.get("entity_id"):
-                continue  # en gruppe. Lamperne i den er med hver for sig
-            out.append(entity_id)
-        return sorted(out)
 
     async def turn_on(self) -> None:
         if self.on:

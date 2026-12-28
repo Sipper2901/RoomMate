@@ -1,0 +1,14 @@
+good_night:
+  fields:
+    shut_down:
+      default: true
+      selector:
+        boolean:
+cosy_lights:
+find_thing:
+  fields:
+    name:
+      required: true
+      example: Boremaskine
+      selector:
+        text:

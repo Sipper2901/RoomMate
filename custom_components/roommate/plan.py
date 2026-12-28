@@ -36,6 +36,30 @@ def _numbers(obj: dict, keys: tuple[str, ...]) -> None:
             raise PlanError(f"{key} is out of range")
 
 
+def _check_cut(cut: Any) -> None:
+    """Et rum med et hjørne skåret af: som et L eller med en skrå væg."""
+    if cut is None:
+        return
+    if not isinstance(cut, dict) or cut.get("at") not in ("nw", "ne", "se", "sw"):
+        raise PlanError("cut needs a corner")
+    _numbers(cut, ("w", "d"))
+    if cut["w"] <= 0 or cut["d"] <= 0 or not isinstance(cut.get("slant", False), bool):
+        raise PlanError("cut needs a size")
+
+
+def _check_things(things: Any) -> None:
+    """Hvor tingene ligger."""
+    if not isinstance(things, list) or len(things) > 1000:
+        raise PlanError("things must be a list")
+    for thing in things:
+        if not isinstance(thing, dict) or not isinstance(thing.get("id"), str):
+            raise PlanError("thing needs an id")
+        name = thing.get("name")
+        if not isinstance(name, str) or not 0 < len(name) <= 80:
+            raise PlanError("thing needs a name")
+        _optional(thing, (), ("id", "at", "room", "spot", "note"))
+
+
 def check_plan(plan: Any) -> dict[str, Any]:
     """Returnér planen, hvis den er i orden, ellers PlanError."""
     if not isinstance(plan, dict) or plan.get("v") != 1:
@@ -84,6 +108,7 @@ def check_plan(plan: Any) -> dict[str, Any]:
         for room in floor["rooms"]:
             if not isinstance(room.get("name"), str) or room["w"] <= 0 or room["d"] <= 0:
                 raise PlanError("room needs a name and a size")
+            _check_cut(room.get("cut"))
         photo = floor.get("photo")
         if photo is not None:
             src = photo.get("src") if isinstance(photo, dict) else None
@@ -105,6 +130,7 @@ def check_plan(plan: Any) -> dict[str, Any]:
         raise PlanError("quiet must be a list")
     if not all(isinstance(q, str) and re.match(r"^[a-z_]+\.[a-z0-9_]+$", q) for q in quiet):
         raise PlanError("quiet must be entities")
+    _check_things(plan.get("things", []))
     site = plan.get("site")
     if site is not None:
         if not isinstance(site, dict) or not isinstance(site.get("poly"), list):

@@ -180,3 +180,42 @@ test("robottens kort bliver til rum i rigtige mål", async () => {
   assert.equal(pixelsPerMeter({ calibration_points: [{ vacuum: { x: 0, y: 0 }, map: { x: 10, y: 10 } }, { vacuum: { x: 1000, y: 0 }, map: { x: 60, y: 10 } }] }), 50); assert.equal(pixelsPerMeter({}, true), 80); assert.equal(pixelsPerMeter({}, false), null);
   const pic = (o) => S("1", { entity_picture: "/x", ...o }); assert.deepEqual(mapsOf({ entities: { "vacuum.r": { device_id: "d" }, "image.r_map_0": { device_id: "d" }, "image.andet": { device_id: "e" } }, states: { "vacuum.r": S("docked"), "image.r_map_0": pic(), "image.andet": pic(), "camera.x": pic({ calibration_points: [] }) } }, "vacuum.r"), ["image.r_map_0", "camera.x"]);
 });
+
+/* ---------- L-formede og skrå rum ---------- */
+import { shape, inRoom, areaOf, middle, slants, roomAt, stretch, resize } from "../src/plan.js";
+import { sight, covered } from "../src/cams.js";
+import { night } from "../src/ha.js";
+const poly = (P) => Math.abs(P.reduce((s, [x, y], i) => { const [a, b] = P[(i + 1) % P.length]; return s + x * b - a * y; }, 0)) / 2;
+test("formen passer med arealet i alle fire hjørner", () => {
+  for (const at of ["nw", "ne", "se", "sw"]) for (const slant of [false, true]) {
+    const r = room("a", 1, 2, 5, 4, { cut: { at, w: 2, d: 1.5, slant } }), P = shape(r);
+    assert.ok(Math.abs(poly(P) - areaOf(r)) < 1e-9, at); assert.equal(P.length, slant ? 5 : 6); assert.ok(inRoom(r, ...middle(r)));
+    const c = { x: at[1] === "e" ? 5.9 : 1.1, y: at[0] === "s" ? 5.9 : 2.1 }; assert.equal(inRoom(r, c.x, c.y), false); assert.equal(roomAt(floor([r]), c.x, c.y), undefined);
+    let n = 0, k = 0; for (let x = 1.05; x < 6; x += 0.1) for (let y = 2.05; y < 6; y += 0.1) { k++; if (inRoom(r, x, y)) n++; } assert.ok(Math.abs((n / k) * 20 - areaOf(r)) < 0.35);
+  }
+});
+test("et L har vægge hele vejen rundt, og en skrå væg ligger for sig", () => {
+  const len = (f) => wallLines(f).reduce((s, w) => s + w.b - w.a, 0), L = floor([room("a", 0, 0, 5, 4, { cut: { at: "ne", w: 2, d: 1.5 } })]);
+  assert.ok(Math.abs(len(L) - 18) < 1e-9); assert.ok(wallLines(L).every((w) => w.ext)); assert.equal(slants(L).length, 0);
+  const n = wallLines(L).find((w) => w.o === "h" && w.c === 1.5); assert.deepEqual([n.a, n.b, n.ext], [3, 5, -1]); assert.equal(wallLines(L).find((w) => w.o === "v" && w.c === 3).ext, 1);
+  const S = floor([room("a", 0, 0, 5, 4, { cut: { at: "sw", w: 2, d: 1.5, slant: true } })]); assert.ok(Math.abs(len(S) - 14.5) < 1e-9); const [s] = slants(S); assert.deepEqual([s.x1, s.y1, s.x2, s.y2], [2, 4, 0, 2.5]);
+});
+test("et bad i hjørnet af et L deler vægge med det", () => {
+  const f = floor([room("stue", 0, 0, 5, 4, { cut: { at: "ne", w: 2, d: 1.5 } }), room("bad", 3, 0, 2, 1.5)]);
+  assert.equal(roomAt(f, 4, 1).id, "bad"); assert.equal(roomAt(f, 4, 3).id, "stue"); assert.equal(wallLines(f).filter((w) => !w.ext).length, 2);
+});
+test("hjørnet følger med, når målene rettes, og kan aldrig æde rummet", () => {
+  const f = floor([room("a", 0, 0, 4, 4, { cut: { at: "se", w: 2, d: 1 } })]); stretch(f, "x", 0, 4, 8); assert.equal(f.rooms[0].cut.w, 4);
+  resize({ floors: [f] }, 4, 8); assert.deepEqual([f.rooms[0].cut.w, f.rooms[0].cut.d], [2, 2]);
+  assert.ok(areaOf(room("b", 0, 0, 1, 1, { cut: { at: "ne", w: 9, d: 9 } })) > 0.6);
+});
+test("møbler står aldrig i hjørnet, der mangler, og kameraet ser ikke gennem en skrå væg", () => {
+  const f = floor([room("a", 0, 0, 5, 4, { kind: "living", cut: { at: "ne", w: 2, d: 2 } })]); furnish(f, f.rooms[0]); assert.ok(f.items.length); for (const i of f.items) assert.ok(inRoom(f.rooms[0], i.x, i.y, 0.01), i.kind);
+  const s = floor([room("a", 0, 0, 4, 4, { cut: { at: "se", w: 3, d: 3, slant: true } })]), P = sight(s, { x: 0.3, y: 0.3, rot: 45, fov: 90, range: 9 }); assert.ok(P.every(([x, y]) => inRoom(s.rooms[0], x, y, 0.12))); assert.ok(covered(s.rooms[0], [P]) > 0.75);
+});
+test("godnat-tjekket finder det, der mangler", () => {
+  const st = (state, device_class) => ({ state, attributes: { device_class } }), hass = { areas: {}, devices: {}, entities: {}, states: { "light.a": st("on"), "light.b": st("off"), "lock.d": st("unlocked"), "binary_sensor.v": st("on", "window"), "binary_sensor.m": st("on", "motion"), "media_player.tv": st("playing", "tv"), "media_player.h": st("playing"), "cover.port": st("open", "garage"), "cover.gardin": st("open", "shade") } };
+  for (const e of Object.keys(hass.states)) hass.entities[e] = { entity_id: e, area_id: "x" };
+  const N = night(hass, { floors: [{ rooms: [{ ...room("a", 0, 0, 4, 4), area: "x" }], items: [], openings: [] }] }, ["light.a", "light.b"]);
+  assert.deepEqual(N, { lights: ["light.a"], tv: ["media_player.tv"], locks: ["lock.d"], open: ["binary_sensor.v", "cover.port"] });
+});

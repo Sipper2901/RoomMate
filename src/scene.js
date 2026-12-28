@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { furniture, parts as thing, box, cyl, ball } from "./furniture.js";
 import { furnish, isGlass, reflections } from "./material.js";
 import { sight } from "./cams.js";
-import { bounds, wallLines, wallPieces, roomAt, doorSpots, WALL_H, SILL, T, LAMPS, SOFT, restY, SIZE } from "./plan.js";
+import { bounds, shape, slants, middle, wallLines, wallPieces, roomAt, doorSpots, WALL_H, SILL, T, LAMPS, SOFT, restY, SIZE } from "./plan.js";
 
 const FLOORS = { wood: "#b98a58", dark: "#6e4d36", tile: "#cfd2d1", concrete: "#a5a49f", carpet: "#b3a897", grass: "#6d8c4e", paving: "#a39d93", deck: "#96745a" };
 export const defaultFlooring = (r) => (r.outdoor ? "deck" : { bath: "tile", kitchen: "tile", hall: "tile" }[r.kind] || "wood");
@@ -69,7 +69,7 @@ class LightMap {
       let R = l.r || 4;
       if (r) {
         const rx = (r.x - this.b.x0) * k, ry = (r.y - this.b.y0) * k;
-        g.beginPath(); g.rect(rx, ry, r.w * k, r.d * k); g.clip();
+        g.beginPath(); shape(r).forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"]((x - this.b.x0) * k, (y - this.b.y0) * k)); g.closePath(); g.clip();
         g.fillStyle = `rgba(${cr},${cg},${cb},${0.2 * l.i})`; g.fillRect(rx, ry, r.w * k, r.d * k);
         R = Math.max(R, Math.hypot(r.w, r.d) * 0.7);
       }
@@ -157,7 +157,7 @@ export class HouseScene {
     f.plinth = add(box(b.x0 + w / 2, -0.42, b.y0 + d / 2, w + 0.9, 0.36, d + 0.9, "#ffffff", 0.08), std({ vertexColors: true, color: "#6f675d" }));
     for (const r of fl.rooms) {
       const kind = r.floor && FLOORS[r.floor] ? r.floor : defaultFlooring(r);
-      const geo = new THREE.BoxGeometry(r.w, 0.06, r.d).translate(r.x + r.w / 2, -0.03, r.y + r.d / 2);
+      const geo = r.cut ? new THREE.ExtrudeGeometry(new THREE.Shape(shape(r).map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.06, bevelEnabled: false }).rotateX(Math.PI / 2) : new THREE.BoxGeometry(r.w, 0.06, r.d).translate(r.x + r.w / 2, -0.03, r.y + r.d / 2);
       const p = geo.attributes.position, uv = geo.attributes.uv;
       for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 2, p.getZ(i) / 2);
       const m = add(geo, std({ color: FLOORS[kind], map: floorTexture(kind), roughness: kind === "tile" ? 0.5 : 0.8 }), false);
@@ -169,6 +169,10 @@ export class HouseScene {
       const len = s.b - s.a, mid = (s.a + s.b) / 2, col = s.ext ? "#efe6d8" : "#f3ede2";
       const put = (y, h, t, c, arr) => arr.push(s.o === "h" ? box(mid, y, s.c, len, h, t, c, 0) : box(s.c, y, mid, t, h, len, c, 0));
       put(-0.06, s.h + 0.05, T, col, walls); put(s.h - 0.012, 0.022, T + 0.004, "#ffffff", caps);
+    }
+    for (const s of slants(fl)) {
+      const dx = s.x2 - s.x1, dy = s.y2 - s.y1, len = Math.hypot(dx, dy), turn = (q) => q.rotateY(-Math.atan2(dy, dx)).translate((s.x1 + s.x2) / 2, 0, (s.y1 + s.y2) / 2);
+      walls.push(turn(box(0, -0.06, 0, len, WALL_H + 0.05, T, "#efe6d8", 0))); caps.push(turn(box(0, WALL_H - 0.012, 0, len, 0.022, T + 0.004, "#ffffff", 0)));
     }
     if (walls.length) {
       add(mergeGeometries(walls), std({ vertexColors: true, roughness: 0.95 }));
@@ -365,7 +369,7 @@ export class HouseScene {
         if (st) lights.push({ x: l.it.x, y: l.it.y, ...st });
       }
       // lamper i området, der ikke er sat ind på planen, lyser midt i rummet
-      for (const m of f.rooms.values()) { const st = s.roomLight(m.userData.room); const r = m.userData.room; if (st) lights.push({ x: r.x + r.w / 2, y: r.y + r.d / 2, ...st }); }
+      for (const m of f.rooms.values()) { const st = s.roomLight(m.userData.room); const r = m.userData.room; if (st) { const [x, y] = middle(r); lights.push({ x, y, ...st }); } }
       for (const t of f.tvs) {
         const on = s.active(t.it); t.m.color.set(on ? "#7fb4ff" : "#0c0d10");
         if (on) { const a = ((t.it.rot || 0) * Math.PI) / 180; lights.push({ x: t.it.x + Math.sin(a) * 0.7, y: t.it.y + Math.cos(a) * 0.7, rgb: [90, 140, 255], i: 0.4, r: 2.2 }); }
@@ -433,7 +437,7 @@ export class HouseScene {
         if (season === "halloween") for (const s of [-0.75, 0.75]) { const [x, y] = at(s, 0.32); parts.push(ball(x, 0.15, y, 0.17, "#e07a22", 0.82, 2), cyl(x, 0.27, y, 0.02, 0.03, 0.08, "#4b6b3a", 6)); }
         if (season === "easter") [-0.8, -0.62, 0.7, 0.88].forEach((s, i) => { const [x, y] = at(s, 0.3); parts.push(ball(x, 0.1, y, 0.08, ["#f2d25c", "#8fc1e3", "#e79ab5", "#a7cf8b"][i], 1.35, 2)); });
       }
-      if (snow) for (const r of f.fl.rooms) if (r.outdoor) parts.push(box(r.x + r.w / 2, 0.001, r.y + r.d / 2, r.w, 0.03, r.d, "#eef4fb", 0));
+      if (snow) for (const r of f.fl.rooms) if (r.outdoor && !r.cut) parts.push(box(r.x + r.w / 2, 0.001, r.y + r.d / 2, r.w, 0.03, r.d, "#eef4fb", 0));
       mesh(parts);
     }
     this.gl.shadowMap.needsUpdate = true;

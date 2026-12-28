@@ -37,6 +37,12 @@
 
 🚨 **Advarsler.** Rummet blinker rødt ved røg, vand eller gas, og du får besked på huset, når en dør har stået åben længe.
 
+🌙 **Godnat-tjek.** Ét tryk viser åbne døre og vinduer, ulåste låse og lys og TV, der er tændt. *Sluk og lås* klarer resten.
+
+🔔 **Beskeder på telefonen.** Få besked om røg, vand og gas, om døre, der har stået åbne længe, og et godnat-tjek ved sengetid. Det virker, også når RoomMate er lukket.
+
+🔎 **Find min ting.** Skriv, hvor boremaskinen ligger, så viser huset skabet. Eller spørg Assist: *Hvor ligger boremaskinen?*
+
 🔋 **Ting, der skal tjekkes.** Lavt batteri og enheder uden forbindelse vises på huset, hvor de sidder. Tryk på øjet i listen for at skjule en advarsel.
 
 ⚡ **Strøm.** Se, hvad der bruger strøm lige nu. Jo mere, jo kraftigere gløder det.
@@ -47,9 +53,9 @@
 
 🖥️ **Vægskærm.** Skærmen bliver mørk om natten og viser selv det rum, hvor en dør åbnes, eller lyset tændes.
 
-🌙 **Knapper.** Sæt dine scener og scripts over huset. Med *Godnat* slukker lyset som en bølge gennem rummene.
+🎛️ **Knapper.** Sæt dine scener og scripts over huset. Med *Godnat* slukker lyset som en bølge gennem rummene.
 
-✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
+✏️ **Tegn på mobilen.** Træk rum på plads, træk i en væg, og møblér et rum med ét tryk. Rum kan være firkantede, L-formede eller have en skrå væg. Alle dine enheder står på en liste, og *Sæt alle ind* placerer dem i de rigtige rum.
 
 📍 **Gå rundt med telefonen.** Sigt på gulvet under en lampe, og tryk *Sæt her*. *Blink* viser, hvilken lampe det er.
 
@@ -164,6 +170,18 @@ Det virker med Roborock og med robotter, hvis kort ligger i Home Assistant som b
 
 Slå **Feriehjem** til under **⋯**, eller brug kontakten *RoomMate Feriehjem* i en automatisering. RoomMate husker, hvornår lamperne har været tændt den seneste uge, og gentager det med få minutters forskel. Der sker først noget, når alle personer i Home Assistant er taget afsted, og det stopper, når den første kommer hjem. Er der mindre end en uges historik, gentages de dage, der er. Der skal være mindst ét døgn.
 
+## Beskeder på telefonen
+
+Vælg **⋯ → Beskeder på telefonen**, og sæt kryds ved de telefoner, der skal have besked. Tryk **Send en prøve** for at se, at det virker. Hvor længe noget må stå åbent, sættes under **blyanten → Mere**. Godnat-tjekket sendes kun, når nogen er hjemme, og der er noget at gøre. Knappen *Sluk og lås* i beskeden slukker lys og TV og låser dørene.
+
+## Handlinger
+
+| Handling | Hvad den gør |
+|---|---|
+| `roommate.good_night` | Slukker lys og TV og låser. Svarer, hvad der står åbent. Med `shut_down: false` svarer den kun |
+| `roommate.cosy_lights` | Varmt, dæmpet lys i stue, køkken og entré |
+| `roommate.find_thing` | Svarer, hvor en ting ligger |
+
 ## Gå rundt med telefonen
 
 Åbn blyanten på telefonen, og vælg **Ting → Dine enheder → Gå rundt med telefonen**. Tryk først på kortet, hvor du står, og sigt så på det røde mærke. Derefter kan du sigte på gulvet under hver ting. Kameraet kræver, at Home Assistant åbnes på en https-adresse. Uden den kan du trykke på kortet i stedet. Billedet fra kameraet bliver på telefonen og gemmes ikke.
@@ -190,7 +208,7 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
 - Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger eller bruger en AI på nettet. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
-- Advarslerne erstatter ikke en rigtig røgalarm. De vises kun, mens RoomMate er åben, så lav også en besked til telefonen i Home Assistant.
+- Advarslerne og beskederne erstatter ikke en rigtig røgalarm. De kræver, at Home Assistant, nettet og telefonen virker.
 - Beder du en AI om at læse en plantegning eller fotos af rummene, sendes billederne til den AI, du vælger. Med Ollama bliver de i hjemmet, hvis den kører der. De ligger kort i din mediemappe og slettes igen, når AI'en har svaret.
 - Alle, der kan logge ind i din Home Assistant, kan se huset. Et foto af plantegningen sendes kun til administratorer.
 - Slet husene i RoomMates menu, før du fjerner RoomMate, hvis de skal helt væk. Ellers bliver de liggende.
@@ -202,7 +220,8 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 
 ## Begrænsninger
 
-- Rum er rektangler. Et L-formet rum laves af to rum med en *Åbning* imellem.
+- Et rum er et rektangel, hvor ét hjørne kan være skåret af, som et L eller med en skrå væg. Døre og vinduer kan ikke sidde på den skrå væg.
+- Døre, vinduer og porte bliver aldrig lukket af godnat-tjekket. Det skal gøres i hånden.
 - *Find rummene* virker bedst på en tydelig plantegning med tykke vægge og én etage pr. billede. Åbne rum skal ofte rettes til.
 - Væggene er skåret over, så man kan se ind. Der er intet tag.
 - Store 3D-modeller kan gøre huset tungt på en ældre telefon. Modeller over 40 MB afvises, og Draco-komprimerede filer kan ikke læses.

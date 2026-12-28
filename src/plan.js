@@ -17,10 +17,27 @@ export function bounds(floor) {
   };
 }
 
-export const roomAt = (floor, x, y) => {
-  const hits = floor.rooms.filter((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.d);
-  return hits.sort((a, b) => a.w * a.d - b.w * b.d)[0];
-};
+/* ---------- Rummets form: et rektangel, hvor et hjørne kan være skåret af som et L eller med en skrå væg ---------- */
+export const CORNERS = ["nw", "ne", "se", "sw"];
+export function cutBox(r) { // det stykke, der mangler. Der er altid mindst 40 cm rum tilbage på hver led
+  const c = r.cut; if (!c) return null; const w = Math.min(c.w, r.w - 0.4), d = Math.min(c.d, r.d - 0.4); if (!(w > 0.05 && d > 0.05)) return null;
+  const e = c.at[1] === "e", s = c.at[0] === "s"; return { x: e ? r.x + r.w - w : r.x, y: s ? r.y + r.d - d : r.y, w, d, e, s, slant: !!c.slant };
+}
+export function inRoom(r, x, y, pad = 0) {
+  if (x < r.x - pad || x > r.x + r.w + pad || y < r.y - pad || y > r.y + r.d + pad) return false; const c = cutBox(r); if (!c) return true;
+  const u = (c.e ? r.x + r.w - x : x - r.x) + pad, v = (c.s ? r.y + r.d - y : y - r.y) + pad; return c.slant ? u / c.w + v / c.d >= 1 - 1e-9 : u >= c.w - 1e-9 || v >= c.d - 1e-9;
+}
+export const areaOf = (r) => { const c = cutBox(r); return r.w * r.d - (c ? c.w * c.d * (c.slant ? 0.5 : 1) : 0); };
+export function shape(r) { // hjørnerne med uret fra øverst til venstre
+  const c = cutBox(r), x1 = r.x + r.w, y1 = r.y + r.d, P = { nw: [r.x, r.y], ne: [x1, r.y], se: [x1, y1], sw: [r.x, y1] }; if (!c) return CORNERS.map((k) => P[k]);
+  const cx = c.e ? c.x : c.x + c.w, cy = c.s ? c.y : c.y + c.d, a = [cx, c.s ? y1 : r.y], b = [c.e ? x1 : r.x, cy], at = r.cut.at, L = at === "nw" || at === "se" ? [b, a] : [a, b];
+  return CORNERS.flatMap((k) => (k !== at ? [P[k]] : c.slant ? L : [L[0], [cx, cy], L[1]]));
+}
+export const middle = (r) => { const x = r.x + r.w / 2, y = r.y + r.d / 2, c = cutBox(r); return !c || inRoom(r, x, y, -0.15) ? [x, y] : [c.e ? r.x + (r.w - c.w) / 2 : c.x + c.w + (r.w - c.w) / 2, y]; };
+// Skrå vægge ligger for sig. Alle andre følger linjerne på tegningen
+export const slants = (floor) => floor.rooms.filter((r) => !r.outdoor && r.cut?.slant).map((r) => [r, cutBox(r)]).filter(([, c]) => c).map(([r, c]) => ({ room: r, x1: c.e ? c.x : c.x + c.w, y1: c.s ? r.y + r.d : r.y, x2: c.e ? r.x + r.w : r.x, y2: c.s ? c.y : c.y + c.d }));
+
+export const roomAt = (floor, x, y) => floor.rooms.filter((r) => inRoom(r, x, y)).sort((a, b) => areaOf(a) - areaOf(b))[0];
 
 // Vægge på samme linje samles, så to naborum deler én væg.
 export function wallLines(floor) {
@@ -32,10 +49,9 @@ export function wallLines(floor) {
   };
   for (const r of floor.rooms) {
     if (r.outdoor) continue;
-    add("h", r.y, r.x, r.x + r.w, 1);
-    add("h", r.y + r.d, r.x, r.x + r.w, -1);
-    add("v", r.x, r.y, r.y + r.d, 1);
-    add("v", r.x + r.w, r.y, r.y + r.d, -1);
+    const c = cutBox(r), x1 = r.x + r.w, y1 = r.y + r.d, H = (s) => (c && c.s === s ? (c.e ? [r.x, c.x] : [c.x + c.w, x1]) : [r.x, x1]), V = (e) => (c && c.e === e ? (c.s ? [r.y, c.y] : [c.y + c.d, y1]) : [r.y, y1]);
+    add("h", r.y, ...H(false), 1); add("h", y1, ...H(true), -1); add("v", r.x, ...V(false), 1); add("v", x1, ...V(true), -1);
+    if (c && !c.slant) { add("h", c.s ? c.y : c.y + c.d, c.x, c.x + c.w, c.s ? -1 : 1); add("v", c.e ? c.x : c.x + c.w, c.y, c.y + c.d, c.e ? -1 : 1); }
   }
   const out = [];
   for (const { o, c, segs } of lines.values()) {
@@ -273,6 +289,7 @@ export function placer(floor, r) {
   const placed = floor.items.filter((i) => !SOFT.has(i.kind) && roomAt(floor, i.x, i.y) === r).map((i) => { const [w, d] = footprint(i); return { x: i.x, y: i.y, w, d }; });
   const clear = (x, y, w, d, soft) => {
     if (x - w / 2 < r.x || x + w / 2 > r.x + r.w || y - d / 2 < r.y || y + d / 2 > r.y + r.d) return false;
+    if (r.cut && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inRoom(r, x + (a * w) / 2, y + (b * d) / 2))) return false;
     for (const o of floor.openings) {
       if (o.type === "window") continue;
       const hw = o.dir === "h" ? o.w / 2 : 0.75, hd = o.dir === "h" ? 0.75 : o.w / 2;
@@ -410,14 +427,14 @@ export function doorSpots(floor, n) {
 // Alt mellem a og b får længden len, og alt efter b flytter med. Så passer naborummene stadig sammen
 export function stretch(floor, axis, a, b, len) {
   const L = b - a, by = len - L; if (!(L > 0.01) || !(len > 0.1) || Math.abs(by) < 0.001) return; const p = axis === "x" ? "x" : "y", s = axis === "x" ? "w" : "d", map = (v) => (v <= a ? v : v >= b ? v + by : a + ((v - a) * len) / L), n = (v) => +v.toFixed(3);
-  for (const r of floor.rooms) { const lo = map(r[p]), hi = map(r[p] + r[s]); r[p] = n(lo); r[s] = n(hi - lo); }
+  for (const r of floor.rooms) { const c = cutBox(r), lo = map(r[p]), hi = map(r[p] + r[s]); if (c) r.cut[s] = n(map(c[p] + c[s]) - map(c[p])); r[p] = n(lo); r[s] = n(hi - lo); }
   for (const o of [...floor.openings, ...floor.items]) o[p] = n(map(o[p]));
 }
 // Hele huset får nye ydre mål. Møbler og døre beholder deres størrelse, men flytter med
 export function resize(plan, w, d) {
   const B = plan.floors.filter((f) => f.rooms.length).map(bounds); if (!B.length) return; const x0 = Math.min(...B.map((b) => b.x0)), y0 = Math.min(...B.map((b) => b.y0)), kx = w / (Math.max(...B.map((b) => b.x1)) - x0), ky = d / (Math.max(...B.map((b) => b.y1)) - y0); if (!(kx > 0) || !(ky > 0) || !Number.isFinite(kx * ky)) return; const n = (v) => +v.toFixed(3);
   for (const f of plan.floors) {
-    for (const r of f.rooms) { r.x = n(x0 + (r.x - x0) * kx); r.y = n(y0 + (r.y - y0) * ky); r.w = n(r.w * kx); r.d = n(r.d * ky); }
+    for (const r of f.rooms) { r.x = n(x0 + (r.x - x0) * kx); r.y = n(y0 + (r.y - y0) * ky); r.w = n(r.w * kx); r.d = n(r.d * ky); if (r.cut) { r.cut.w = n(r.cut.w * kx); r.cut.d = n(r.cut.d * ky); } }
     for (const o of [...f.openings, ...f.items]) { o.x = n(x0 + (o.x - x0) * kx); o.y = n(y0 + (o.y - y0) * ky); }
     if (f.photo) { const P = f.photo; P.x = n(x0 + (P.x - x0) * kx); P.y = n(y0 + (P.y - y0) * ky); P.ratio = (P.ratio * ky) / kx; P.w = n(P.w * kx); }
   }

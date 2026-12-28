@@ -37,15 +37,21 @@
 
 🚨 **Warnings.** A room flashes red for smoke, water or gas, and the home tells you when a door has been open for a long time.
 
+🌙 **Good night check.** One tap shows open doors and windows, unlocked locks and lights and TVs left on. *Turn off and lock* handles the rest.
+
+🔔 **Messages on your phone.** Get a message about smoke, water and gas, about doors left open, and a good night check at bedtime. It works when RoomMate is closed too.
+
+🔎 **Find my thing.** Write down where the drill is kept, and the home shows you the cabinet. Or ask Assist: *Where do we keep the drill?*
+
 🔋 **Things that need a look.** Low batteries and devices without a connection are shown on the home, right where they are. Tap the eye in the list to hide a warning.
 
 ⚡ **Power.** See what is using power right now. The more it uses, the brighter it glows.
 
 🧍 **Who is home.** Small figures stand by the door when you are home. Can be turned off.
 
-🌙 **Buttons.** Put your scenes and scripts above the home. With *Good night* the lights go out as a wave through the rooms.
+🎛️ **Buttons.** Put your scenes and scripts above the home. With *Good night* the lights go out as a wave through the rooms.
 
-✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. All your devices are in a list, and *Add them all* puts them in the right rooms.
+✏️ **Draw on your phone.** Drag rooms into place, drag a wall, and furnish a room with one tap. Rooms can be rectangles, L-shaped or have a slanted wall. All your devices are in a list, and *Add them all* puts them in the right rooms.
 
 📍 **Walk around with the phone.** Aim at the floor below a light and tap *Place here*. *Blink* shows you which light it is.
 
@@ -164,6 +170,18 @@ It works with Roborock and with robots whose map is in Home Assistant as an imag
 
 Turn on **Vacation lights** under **⋯**, or use the switch *RoomMate Vacation lights* in an automation. RoomMate remembers when the lights were on during the past week and repeats it, a few minutes off. Nothing happens until every person in Home Assistant has left, and it stops when the first one is back. With less than a week of history, the days there are get repeated. It needs at least one day.
 
+## Messages on your phone
+
+Choose **⋯ → Messages on your phone** and tick the phones that should get them. Tap **Send a test** to see that it works. How long something may stay open is set under **the pencil → More**. The good night check is only sent when someone is home and there is something to do. The *Turn off and lock* button in the message turns off lights and TVs and locks the doors.
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| `roommate.good_night` | Turns off lights and TVs and locks. Answers what is open. With `shut_down: false` it only answers |
+| `roommate.cosy_lights` | Warm, dimmed lights in the living room, kitchen and hall |
+| `roommate.find_thing` | Answers where a thing is kept |
+
 ## Walk around with the phone
 
 Open the pencil on your phone and choose **Thing → Your devices → Walk around with the phone**. Tap the map where you stand, then aim at the red mark. After that, aim at the floor below each thing. The camera needs Home Assistant to be opened on an https address. Without it you can tap the map instead. The camera picture stays on the phone and is not saved.
@@ -190,7 +208,7 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 
 - Only administrators can change the home. Everyone at home can view it and control devices.
 - The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search or use an online AI. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
-- The warnings don't replace a real smoke alarm. They only show while RoomMate is open, so also set up a phone notification in Home Assistant.
+- The warnings and messages do not replace a real smoke alarm. They need Home Assistant, the network and the phone to work.
 - If you ask an AI to read a floor plan or photos of the rooms, the pictures are sent to the AI you pick. With Ollama they stay at home if it runs there. They sit briefly in your media folder and are deleted when the AI has answered.
 - Anyone who can sign in to your Home Assistant can see the home. A floor plan photo is only sent to administrators.
 - Delete your homes in RoomMate's menu before you remove RoomMate if you want them gone. Otherwise they are kept.
@@ -202,7 +220,8 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 
 ## Limitations
 
-- Rooms are rectangles. Make an L-shaped room from two rooms with an *Opening* between them.
+- A room is a rectangle where one corner can be cut off, as an L or with a slanted wall. Doors and windows can't sit on the slanted wall.
+- The good night check never closes doors, windows or gates. That has to be done by hand.
 - *Find the rooms* works best on a clear floor plan with thick walls and one floor per picture. Open-plan rooms often need adjusting.
 - Walls are cut away so you can see in. There is no roof.
 - Large 3D models can make the home slow on an older phone. Models over 40 MB are refused, and Draco-compressed files can't be read.

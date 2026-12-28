@@ -1,7 +1,7 @@
 {
   "domain": "roommate",
   "name": "RoomMate",
-  "after_dependencies": ["ai_task", "media_source", "recorder"],
+  "after_dependencies": ["ai_task", "conversation", "media_source", "recorder"],
   "codeowners": ["@Sipper2901"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/Sipper2901/RoomMate/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.7.0"
+  "version": "0.8.0"
 }

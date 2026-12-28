@@ -40,6 +40,35 @@
     },
     "away_no_history": {
       "message": "Der er ikke nok historik endnu. Feriehjem skal bruge mindst et døgn med lys, der er tændt og slukket."
+    },
+    "not_loaded": {
+      "message": "RoomMate er ikke sat op."
+    }
+  },
+  "services": {
+    "good_night": {
+      "name": "Godnat",
+      "description": "Slukker lys og TV og låser døre i huset. Svaret nævner også det, der står åbent. Døre, vinduer og porte bliver ikke lukket.",
+      "fields": {
+        "shut_down": {
+          "name": "Sluk og lås",
+          "description": "Slå fra for kun at få at vide, hvad der mangler."
+        }
+      }
+    },
+    "cosy_lights": {
+      "name": "Hyggelys",
+      "description": "Tænder varmt og dæmpet lys i stue, køkken og entré."
+    },
+    "find_thing": {
+      "name": "Find en ting",
+      "description": "Svarer, hvor en ting ligger.",
+      "fields": {
+        "name": {
+          "name": "Ting",
+          "description": "Navnet på det, du leder efter."
+        }
+      }
     }
   }
 }
