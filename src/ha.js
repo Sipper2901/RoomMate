@@ -115,7 +115,7 @@ export function power(hass, plan) {
   const idx = areaIndex(hass), out = [], seen = new Set(), dev = (e) => hass.entities?.[e]?.device_id;
   for (const [f, r] of each(plan)) for (const e of idx[r.area] || []) {
     const s = hass.states[e]; if (dom(e) !== "sensor" || s.attributes.device_class !== "power" || seen.has(e) || r.hide?.includes(e)) continue;
-    const v = parseFloat(s.state) * (/^k/i.test(s.attributes.unit_of_measurement || "") ? 1000 : /^M/.test(s.attributes.unit_of_measurement || "") ? 1e6 : 1); if (!Number.isFinite(v)) continue; seen.add(e);
+    const v = parseFloat(s.state) * (/^k/i.test(s.attributes.unit_of_measurement || "") ? 1000 : /^M/.test(s.attributes.unit_of_measurement || "") ? 1e6 : /^m/.test(s.attributes.unit_of_measurement || "") ? 0.001 : 1); if (!Number.isFinite(v)) continue; seen.add(e);
     const it = f.items.find((i) => i.entity && (i.entity === e || (dev(e) && dev(i.entity) === dev(e)))), k = out.filter((p) => p.room === r && !p.item).length;
     out.push({ f, room: r, item: it, entity: e, w: v, x: it ? it.x : r.x + r.w * (0.3 + 0.2 * (k % 3)), y: it ? it.y : r.y + r.d * (0.35 + 0.2 * Math.floor(k / 3)), name: nameOf(hass, e) });
   }

@@ -80,4 +80,5 @@ def upcoming(events: list[dict[str, Any]], now: datetime) -> datetime | None:
     """Hvornår noget sker næste gang."""
     at = second(now)
     waits = [(e["t"] + shift(e) - at) % WEEK for e in events]
-    return now + timedelta(seconds=min(waits)) if waits else None
+    # Uden mikrosekunder, så svaret er det samme, indtil det er sket
+    return now.replace(microsecond=0) + timedelta(seconds=min(waits)) if waits else None

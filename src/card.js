@@ -6,12 +6,13 @@ class Base extends HTMLElement {
   set hass(h) { this._hass = h; if (this.view) this.view.hass = h; else this.start(); }
   get hass() { return this._hass; }
   connectedCallback() { this.start(); }
-  disconnectedCallback() { clearTimeout(this.again); this.unsub?.then((u) => u()).catch(() => {}); this.unsub = null; }
+  disconnectedCallback() { clearTimeout(this.again); if (this.failed) this.failed = this.loading = false; // ellers prøves der aldrig igen, når kortet vises næste gang
+    this.unsub?.then((u) => u()).catch(() => {}); this.unsub = null; }
   async start() {
     if (!this._hass || !this.isConnected) return;
     if (!this.view && !this.loading) {
       this.loading = true;
-      try { await load(); } catch (e) { this.textContent = "RoomMate: " + (e?.message || e); clearTimeout(this.again); this.again = setTimeout(() => { this.loading = false; this.start(); }, 5000); return; }
+      try { await load(); } catch (e) { this.textContent = "RoomMate: " + (e?.message || e); if (!this.isConnected) { this.loading = false; return; } this.failed = true; clearTimeout(this.again); this.again = setTimeout(() => { this.failed = this.loading = false; this.start(); }, 5000); return; }
       const v = document.createElement("roommate-view"); v.config = this._config; v.canEdit = !!this._hass.user?.is_admin;
       v.api = (what, data) => this._hass.callWS({ type: `roommate/homes/${what}`, ...(["save", "get", "update", "delete", "restore"].includes(what) && { home: v.homeId }), ...data });
       v.go = (id) => { this.want = id; try { localStorage.setItem("roommate-home", id); } catch { /* ingen lagerplads */ } this.push(); };

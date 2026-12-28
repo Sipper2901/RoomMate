@@ -43,6 +43,7 @@ test("højtider", () => {
   assert.equal(seasonFor(new Date(2026, 11, 27)), "christmas"); assert.equal(seasonFor(new Date(2026, 11, 31)), "newyear"); assert.equal(seasonFor(new Date(2027, 0, 1)), "newyear");
   assert.equal(seasonFor(new Date(2026, 9, 31)), "halloween"); assert.equal(seasonFor(new Date(2027, 6, 1)), "none");
   assert.equal(easter(2027).toDateString(), new Date(2027, 2, 28).toDateString()); assert.equal(seasonFor(new Date(2027, 2, 27)), "easter");
+  assert.equal(seasonFor(new Date(2027, 2, 29, 20)), "easter"); assert.equal(seasonFor(new Date(2027, 2, 30)), "none"); assert.equal(seasonFor(new Date(2027, 2, 20, 20)), "none");
 });
 test("alle ting har en størrelse", async () => { const { CATALOG } = await import("../src/i18n.js"); for (const k of CATALOG) assert.ok(SIZE[k], k); });
 test("alle tekster findes på dansk og engelsk, og alle brugte nøgler findes", async () => {

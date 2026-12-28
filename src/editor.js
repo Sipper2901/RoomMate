@@ -94,7 +94,7 @@ export class Editor {
         b.disabled = true; await this.rubs;
         const p = clone(this.plan); for (const f of p.floors) if (f.photo) f.photo.src = this.pic(f.photo.src);
         for (const f of p.floors) { const L = wallLines(f); f.openings = f.openings.filter((o) => L.some((w) => onWall(w, o))); }
-        p.floors = p.floors.filter((f) => f.rooms.length || f.items.length || p.floors.length === 1);
+        p.floors = p.floors.filter((f) => f.rooms.length || f.items.length || f.photo || p.floors.length === 1);
         if (await this.save(p)) this.close(); else b.disabled = false;
       }
     };
