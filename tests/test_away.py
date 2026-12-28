@@ -55,6 +55,8 @@ def test_every_event_happens_once():
     assert sorted(seen) == sorted(e["e"] for e in events)
     assert week.due(events, start, start + timedelta(hours=5)) == []
     assert week.upcoming([], start) is None
+    at = [week.upcoming(events, start.replace(microsecond=m)) for m in (1, 900_000)]
+    assert at[0] == at[1]
 
 
 def test_on_and_off_never_swap():

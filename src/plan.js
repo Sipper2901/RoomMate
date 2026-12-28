@@ -386,7 +386,7 @@ export function seasonFor(date) {
   if ((m === 12 && d === 31) || (m === 1 && d === 1)) return "newyear";
   if (m === 12) return "christmas";
   if (m === 10 && d >= 24) return "halloween";
-  const days = Math.round((date - easter(date.getFullYear())) / 864e5);
+  const days = Math.round((new Date(date.getFullYear(), m - 1, d) - easter(date.getFullYear())) / 864e5); // hele dage, så klokken er ligegyldig
   if (days >= -7 && days <= 1) return "easter";
   return "none";
 }

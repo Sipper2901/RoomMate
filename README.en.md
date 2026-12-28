@@ -91,6 +91,13 @@
 
 🇬🇧 🇩🇰 **English and Danish.** RoomMate follows the language of your Home Assistant. Other languages get English.
 
+## Together with the other Mate apps
+
+- 📍 **See it on the thing.** The running washer from [WattMate](https://github.com/Sipper2901/WattMate), the printer from [PrintMate](https://github.com/Sipper2901/PrintMate), tasks from [FixMate](https://github.com/Sipper2901/FixMate) and the bin to put out from [PostMate](https://github.com/Sipper2901/PostMate) get a badge in the home. The device on the thing must be the same in both apps.
+- 📋 **Today.** The button at the top gathers it all, also dinner from [MenuMate](https://github.com/Sipper2901/MenuMate) and orders from [BarMate](https://github.com/Sipper2901/BarMate). A tap opens the right app.
+
+You don't need the other apps. If one isn't installed, anything that belongs to it isn't shown at all.
+
 ## Install
 
 <p align="center"><a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Sipper2901&repository=RoomMate&category=integration"><img src="docs/add-to-home-assistant.en.svg" alt="Add RoomMate to Home Assistant" width="340"></a></p>
