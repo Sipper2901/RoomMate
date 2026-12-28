@@ -2,6 +2,7 @@ import { PICTURES } from "./files.js";
 const T = {
   all: ["Hele huset", "Whole home"], lights_on: ["lys tændt", "lights on"], light_on: ["lys tændt", "light on"], open: ["åben", "open"], nopen: ["åbne", "open"],
   bought: ["Købt", "Bought"], claims_to: ["Reklamation til", "Claims until"], claims_over: ["Reklamationsretten er udløbet", "The right to claim has ended"], warranty_to: ["Garanti til", "Warranty until"], warranty_over: ["Garantien er udløbet", "The warranty has ended"], estimate: ["skøn", "estimate"], days_left: ["dage tilbage", "days left"], no_bought: ["Købsdatoen mangler i FixMate", "The purchase date is missing in FixMate"], in_fixmate: ["Åbn i FixMate", "Open in FixMate"], in_ha: ["Styr enheden", "Control the device"], receipts: ["Kvittering og manual", "Receipt and manual"],
+  watt_bar: ["WattMate nederst", "WattMate at the bottom"], watt_show: ["Vis", "Show"],
   mates_n: ["i dag", "today"], mates_t: ["Hjemmet i dag", "Home today"], mates_ok: ["Der er ikke mere at gøre i dag.", "Nothing more to do today."],
   tonight: ["I aften", "Tonight"], edit: ["Rediger", "Edit"], done: ["Færdig", "Done"], save: ["Gem", "Save"], cancel: ["Annuller", "Cancel"], back: ["Tilbage", "Back"],
   heat: ["Varme", "Heat"], look: ["Udseende", "Look"], room_empty: ["Ingen enheder i rummet endnu.", "No devices in this room yet."],

@@ -31,6 +31,8 @@
 
 👆 **Styring med ét tryk.** Tryk på en lampe for at tænde eller slukke. Hold på et rum for at tage alt lyset i det. Tryk på et rum for at zoome ind og se alle dets enheder.
 
+🪟 **Døre og vinduer, der åbner.** Har en dør eller et vindue en sensor, svinger det op i huset, når det er åbent. Mangler sensoren, så tryk på *Rediger* og derefter på døren, og vælg den.
+
 🌡️ **Overblik.** Åbne døre og vinduer vises på huset, og termometeret farver rummene efter temperatur.
 
 ⏪ **Afspil dagen.** Træk i tidslinjen, og se lys, døre og hvem der var hjemme det seneste døgn.
@@ -89,10 +91,13 @@
 
 🍽️ **MenuMate.** Har du [MenuMate](https://github.com/Sipper2901/MenuMate), vises aftenens ret øverst. Det er to selvstændige projekter, og RoomMate virker fint uden.
 
+🎨 **Dit eget udseende.** Vælg farve, stil og lys eller mørk under **⋯**.
+
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
 
 ## Sammen med de andre Mate-apps
 
+- ⚡ **[WattMate](https://github.com/Sipper2901/WattMate) nederst.** Se forbrug og pris lige nu på en bjælke. Tryk på den for priser og maskiner, eller på opvaskemaskinen i huset for at starte den.
 - 📍 **Se det på tingen.** Vaskemaskinen, der kører, fra [WattMate](https://github.com/Sipper2901/WattMate), printeren fra [PrintMate](https://github.com/Sipper2901/PrintMate), opgaver fra [FixMate](https://github.com/Sipper2901/FixMate) og skraldespanden, der skal ud, fra [PostMate](https://github.com/Sipper2901/PostMate) får et mærke i huset. Enheden på tingen skal være den samme i begge apps.
 - 📋 **I dag.** Knappen øverst samler det hele, også aftensmaden fra [MenuMate](https://github.com/Sipper2901/MenuMate) og bestillinger fra [BarMate](https://github.com/Sipper2901/BarMate). Et tryk åbner den rigtige app.
 
