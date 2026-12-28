@@ -85,6 +85,8 @@
 
 🎄 **Seasons and weather.** Day and night follow the sun, and snow and rain follow your weather service. The home is decorated for Christmas, New Year, Easter and Halloween. Decorations can be turned off.
 
+🛡️ **FixMate.** If you use [FixMate](https://github.com/Sipper2901/FixMate) 0.3.0 or later, tap a device to see when it was bought and when the right to claim and the warranty end. One more tap opens the receipt.
+
 🍽️ **MenuMate.** If you use [MenuMate](https://github.com/Sipper2901/MenuMate), tonight's dinner is shown at the top. They are two separate projects, and RoomMate works fine without it.
 
 🇬🇧 🇩🇰 **English and Danish.** RoomMate follows the language of your Home Assistant. Other languages get English.

@@ -136,6 +136,15 @@ class RoomMateView extends HTMLElement {
   }
   call(domain, service, data = {}, e) { if (this.rp) return this.toast(this.t("replay_busy")); return Promise.resolve(this._h.callService(domain, service, data, { entity_id: e })).catch((x) => { console.warn("RoomMate", x); this.toast(this.t("failed")); }); }
   info(e) { if (!e) return; this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: e } })); }
+  // Har FixMate købsdato og garanti på enheden, vises det først. Ellers åbner Home Assistants eget vindue
+  async about(e) {
+    const h = this.live || this._h, device = h.entities?.[e]?.device_id; if (!device || !h.callWS || !h.config?.components?.includes("fixmate")) return this.info(e);
+    let L; try { L = (await h.callWS({ type: "fixmate/do", action: "device", data: { device } }))?.things; } catch { /* en ældre FixMate kender ikke spørgsmålet */ }
+    if (!L?.length) return this.info(e); this.$(".about")?.remove();
+    const t = this.t, day = (s) => esc(new Date(`${s}T12:00`).toLocaleDateString(t.lang, { day: "numeric", month: "long", year: "numeric" })), line = (q, k) => { const n = q.left?.[k]; if (n == null) return ""; const est = q[k] == null ? ` (${t("estimate")})` : ""; return n < 0 ? `<li class="old">${t(`${k}_over`)}${est}</li>` : `<li><b>${t(`${k}_to`)} ${day(q.ends[k])}</b>${est}<small>${n} ${t("days_left")}</small></li>`; };
+    const d = this.dialog(L.map((q) => `<h2>${esc(q.name)}</h2><ul>${q.bought ? `<li><b>${t("bought")} ${day(q.bought)}</b>${q.shop ? `<small>${esc(q.shop)}</small>` : ""}</li>${line(q, "claims")}${line(q, "warranty")}` : `<li>${t("no_bought")}</li>`}${q.files ? `<li>${t("receipts")}: ${q.files}</li>` : ""}</ul><div class="acts"><button class="btn p" data-fix="${esc(q.id)}">${icon("shield")}${t("in_fixmate")}</button></div>`).join("") + `<div class="acts"><button class="btn" data-more>${icon("home")}${t("in_ha")}</button><button class="btn" data-n>${t("back")}</button></div>`); d.classList.add("about");
+    d.onclick = (ev) => { const b = ev.target.closest("button"); if (!b && ev.target !== d) return; d.remove(); if (b && "more" in b.dataset) this.info(e); if (b?.dataset.fix) { history.pushState(null, "", `/fixmate?thing=${encodeURIComponent(b.dataset.fix)}`); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); } };
+  }
   toast(s) { this.$(".toast")?.remove(); const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = s; this.rm.appendChild(d); setTimeout(() => d.remove(), Math.max(2400, s.length * 60)); }
 
   topTap(e) { const run = e.target.closest("[data-run]")?.dataset.run; if (run) return this.runButton(run);
@@ -168,9 +177,9 @@ class RoomMateView extends HTMLElement {
   }
   stopReplay(quiet) { if (!this.rp) return; clearInterval(this.rpTick); this._h = this.live; this.live = null; this.rp = null; this.$(".player")?.remove(); if (quiet) return; this.leave(true); this.watch(); this.state(); this.env(); this.sc?.frame(); }
   tap({ lamp, room }) { if (lamp) return this.toggle(lamp.entity); if (room) { if (this.room !== room.id) this.enter(room.id); } else if (this.room) this.leave(); }
-  hold({ lamp, room }) { if (lamp) return this.info(lamp.entity); if (!room) return; const L = this.lightsIn(room); if (!L.length) return; navigator.vibrate?.(12); this.lights(L, !L.some((e) => this._h.states[e].state === "on")); }
+  hold({ lamp, room }) { if (lamp) return this.about(lamp.entity); if (!room) return; const L = this.lightsIn(room); if (!L.length) return; navigator.vibrate?.(12); this.lights(L, !L.some((e) => this._h.states[e].state === "on")); }
   lights(L, on) { const by = {}; L.forEach((e) => (by[H.dom(e)] ||= []).push(e)); for (const [d, l] of Object.entries(by)) this.call(d, on ? "turn_on" : "turn_off", {}, l); }
-  toggle(e) { const d = H.dom(e); if (["light", "switch", "fan", "humidifier"].includes(d)) this.call(d, "toggle", {}, e); else this.info(e); }
+  toggle(e) { const d = H.dom(e); if (["light", "switch", "fan", "humidifier"].includes(d)) this.call(d, "toggle", {}, e); else this.about(e); }
   enter(id) { this.room = id; this.mode = null; this.sheetH = null; this.sheet(true); this.paint(); this.sc?.frame(id); }
   leave(quiet) { this.hit = null; this.room = null; this.mode = null; this.$(".sheet")?.remove(); this.paint(); if (!quiet) this.sc?.frame(); }
   /* ----- godnat ----- */
@@ -279,7 +288,7 @@ class RoomMateView extends HTMLElement {
       const step = s?.attributes.target_temp_step || 0.5, warm = (by) => { // flere hurtige tryk lægges sammen, også før svaret er kommet
         const w = (this.want ||= {})[e], from = w && Date.now() - w.t < 3000 ? w.v : s.attributes.temperature, v = Math.min(s.attributes.max_temp ?? 99, Math.max(s.attributes.min_temp ?? -50, +(from + by).toFixed(2))); this.want[e] = { v, t: Date.now() }; this.call("climate", "set_temperature", { temperature: v }, e);
       };
-      ({ nall: () => this.nightDone(), noff: () => this.call(H.dom(e), "turn_off", {}, e), nlock: () => this.call("lock", "lock", {}, e), toggle: async () => { const lamp = this._plan.floors.some((f) => f.items.some((i) => i.entity === e && LAMPS.includes(i.kind))); if (H.dom(e) === "switch" && s.state === "on" && !lamp && !(await ask(this.rm, `${H.nameOf(this._h, e)}: ${this.t("ask_off")}`, this.t, this.t("turn_off_room")))) return; this.toggle(e); }, more: () => this.info(e), quiet: () => this.quieten(e), mp: () => this.call("media_player", "media_play_pause", {}, e), vs: () => this.call("vacuum", "start", {}, e), vp: () => this.call("vacuum", "pause", {}, e), vh: () => this.call("vacuum", "return_to_base", {}, e), cu: () => this.call("cover", "open_cover", {}, e), cs: () => this.call("cover", "stop_cover", {}, e), cd: () => this.call("cover", "close_cover", {}, e), "t-": () => warm(-step), "t+": () => warm(step) })[a]?.();
+      ({ nall: () => this.nightDone(), noff: () => this.call(H.dom(e), "turn_off", {}, e), nlock: () => this.call("lock", "lock", {}, e), toggle: async () => { const lamp = this._plan.floors.some((f) => f.items.some((i) => i.entity === e && LAMPS.includes(i.kind))); if (H.dom(e) === "switch" && s.state === "on" && !lamp && !(await ask(this.rm, `${H.nameOf(this._h, e)}: ${this.t("ask_off")}`, this.t, this.t("turn_off_room")))) return; this.toggle(e); }, more: () => this.about(e), quiet: () => this.quieten(e), mp: () => this.call("media_player", "media_play_pause", {}, e), vs: () => this.call("vacuum", "start", {}, e), vp: () => this.call("vacuum", "pause", {}, e), vh: () => this.call("vacuum", "return_to_base", {}, e), cu: () => this.call("cover", "open_cover", {}, e), cs: () => this.call("cover", "stop_cover", {}, e), cd: () => this.call("cover", "close_cover", {}, e), "t-": () => warm(-step), "t+": () => warm(step) })[a]?.();
     });
     el.addEventListener("input", (ev) => { if (ev.target.matches("input[type=range]")) this.sliding = true; });
     for (const n of ["pointerup", "pointercancel", "touchend"]) el.addEventListener(n, () => setTimeout(() => { if (this.sliding) { this.sliding = false; this.sheet(); } }, 400));

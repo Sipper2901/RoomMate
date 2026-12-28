@@ -85,6 +85,8 @@
 
 🎄 **Årstid og vejr.** Dag og nat følger solen, og sne og regn følger din vejrtjeneste. Huset pyntes til jul, nytår, påske og halloween. Pynten kan slås fra.
 
+🛡️ **FixMate.** Har du [FixMate](https://github.com/Sipper2901/FixMate) 0.3.0 eller nyere, kan du trykke på en enhed og se, hvornår den er købt, og hvornår reklamation og garanti udløber. Et tryk mere åbner kvitteringen.
+
 🍽️ **MenuMate.** Har du [MenuMate](https://github.com/Sipper2901/MenuMate), vises aftenens ret øverst. Det er to selvstændige projekter, og RoomMate virker fint uden.
 
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
