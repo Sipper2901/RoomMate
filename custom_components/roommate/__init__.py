@@ -202,6 +202,7 @@ class RoomMate:
         homes, data = await self._open_backup(path)
         await self.models.use_backup(path, data.get("models"))
         self.homes = homes
+        self.undo_key = ""
         await self.guard.change(data.get("guard"))
         await self.changed()
         return True

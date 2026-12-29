@@ -153,8 +153,9 @@ class Models:
     async def _fetch(self, model_id: str) -> dict[str, Any]:
         """Hent en model og gem den. Er den her allerede, sker der ikke noget."""
         path = self.path(model_id)
-        if model_id in self.items and await self.hass.async_add_executor_job(path.is_file):
-            return {"id": model_id, **self.items[model_id]}
+        row = self.items.get(model_id)
+        if row and await self.hass.async_add_executor_job(path.is_file):
+            return {"id": model_id, **row}
         source, name = model_id.split("-", 1)
         info = self._seen.get(model_id)
         if source == "ph":
@@ -219,9 +220,9 @@ class Models:
             await self.hass.async_add_executor_job(write)
         except OSError as err:
             raise ModelError("no space") from err
-        self.items[model_id] = {**info, "size": len(data)}
+        row = self.items[model_id] = {**info, "size": len(data)}
         await self._store.async_save({"models": self.items})
-        return {"id": model_id, **self.items[model_id]}
+        return {"id": model_id, **row}
 
     async def delete(self, model_id: str) -> None:
         path = self.path(model_id)
