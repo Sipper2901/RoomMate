@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 
 MAX_IMAGE = 3_000_000
 KIND = re.compile(r"^[a-z0-9]{2,20}$")
@@ -155,7 +154,10 @@ async def read(
         language="Danish" if language.startswith("da") else "English",
     )
     try:
-        await hass.async_add_executor_job(write)
+        try:
+            await hass.async_add_executor_job(write)
+        except OSError as err:
+            raise AIError("media") from err
         result = await ai_task.async_generate_data(
             hass,
             task_name="RoomMate floor plan",
@@ -169,10 +171,10 @@ async def read(
                 for name in names
             ],
         )
-    except OSError as err:
-        raise AIError("media") from err
-    except HomeAssistantError as err:
-        raise AIError(f"ai: {str(err)[:200]}") from err
+    except AIError:
+        raise
+    except Exception as err:  # AI'en er en andens, og en timeout ligner en fejl på disken
+        raise AIError(f"ai: {str(err)[:200] or type(err).__name__}") from err
     finally:
         await hass.async_add_executor_job(remove)
     return parse(result.data)
