@@ -1,1 +1,917 @@
-{"fill": [{"type": "roommate/homes/save", "home": "main", "plan": {"v": 1, "name": "Demohuset", "season": "auto", "north": 20, "buttons": ["script.godnat", "scene.film"], "floors": [{"id": "f0", "name": "Stueplan", "rooms": [{"id": "entre", "name": "Entré", "area": "entre", "kind": "hall", "x": 0, "y": 0, "w": 2.3, "d": 3}, {"id": "bad", "name": "Badeværelse", "area": "bad", "kind": "bath", "x": 2.3, "y": 0, "w": 2.2, "d": 3}, {"id": "koekken", "name": "Køkken", "area": "koekken", "kind": "kitchen", "x": 4.5, "y": 0, "w": 3.7, "d": 3, "floor": "tile"}, {"id": "stue", "name": "Stue", "area": "stue", "kind": "living", "x": 0, "y": 3, "w": 8.2, "d": 4.4}, {"id": "terrasse", "name": "Terrasse", "area": "terrasse", "kind": "outdoor", "x": 0, "y": 7.4, "w": 8.2, "d": 2.5, "outdoor": true}], "openings": [{"id": "o1", "type": "door", "dir": "h", "x": 0.8, "y": 0, "w": 0.95, "entity": "binary_sensor.hoveddoer"}, {"id": "o2", "type": "door", "dir": "v", "x": 2.3, "y": 2.2, "w": 0.8}, {"id": "o3", "type": "opening", "dir": "h", "x": 1.2, "y": 3, "w": 1.3}, {"id": "o4", "type": "opening", "dir": "h", "x": 5.7, "y": 3, "w": 1.9}, {"id": "o5", "type": "window", "dir": "h", "x": 3.4, "y": 0, "w": 0.8}, {"id": "o6", "type": "window", "dir": "h", "x": 6.2, "y": 0, "w": 1.6}, {"id": "o7", "type": "door", "dir": "h", "x": 5.2, "y": 7.4, "w": 1.1, "entity": "binary_sensor.terrasse"}, {"id": "o8", "type": "window", "dir": "h", "x": 2.2, "y": 7.4, "w": 1.9, "entity": "binary_sensor.stuevindue"}, {"id": "o9", "type": "window", "dir": "v", "x": 0, "y": 5.2, "w": 1.5}, {"id": "o10", "type": "window", "dir": "v", "x": 8.2, "y": 4.4, "w": 1.3}], "items": [{"id": "i0", "kind": "lamp", "x": 1.15, "y": 1.5, "rot": 0, "entity": "light.entre"}, {"id": "i1", "kind": "dresser", "x": 1.99, "y": 0.9, "rot": 270, "w": 1, "d": 0.36, "c": "#74492c"}, {"id": "i2", "kind": "rug", "x": 0.8, "y": 0.9, "rot": 0, "w": 1, "d": 0.7, "c": "#4d6076"}, {"id": "i3", "kind": "camera", "x": 0.12, "y": 0.12, "rot": 45, "entity": "camera.entre", "fov": 100, "range": 5}, {"id": "i4", "kind": "clothesrack", "x": 0.3, "y": 2.3, "rot": 90, "w": 0.9}, {"id": "i5", "kind": "lamp", "x": 3.4, "y": 1.5, "rot": 0, "entity": "light.bad"}, {"id": "i6", "kind": "toilet", "x": 4.2, "y": 2.45, "rot": 270}, {"id": "i7", "kind": "sink", "x": 3.4, "y": 0.35, "rot": 0}, {"id": "i8", "kind": "shower", "x": 2.85, "y": 0.55, "rot": 0}, {"id": "i9", "kind": "counter", "x": 6.75, "y": 0.41, "rot": 0, "w": 2.7, "c": "#4c6350"}, {"id": "i10", "kind": "fridge", "x": 4.95, "y": 0.42, "rot": 0}, {"id": "i11", "kind": "coffeemachine", "x": 7.75, "y": 0.36, "rot": 0}, {"id": "i12", "kind": "barstool", "x": 5.95, "y": 2.45, "rot": 180}, {"id": "i13", "kind": "barstool", "x": 6.65, "y": 2.45, "rot": 180}, {"id": "i14", "kind": "dishwasher", "x": 7.79, "y": 1.15, "rot": 270, "entity": "switch.opvask"}, {"id": "i15", "kind": "island", "x": 6.3, "y": 1.75, "rot": 0, "w": 1.6, "d": 0.7, "c": "#4c6350"}, {"id": "i16", "kind": "pendant", "x": 6.3, "y": 1.75, "rot": 0, "entity": "light.koekken"}, {"id": "i17", "kind": "tv", "x": 0.31, "y": 6.1, "rot": 90, "entity": "media_player.tv"}, {"id": "i18", "kind": "rug", "x": 1.9, "y": 6.05, "rot": 90, "w": 2.3, "d": 1.6}, {"id": "i19", "kind": "sofa", "x": 3.15, "y": 6.05, "rot": 270, "c": "#5d6f7c"}, {"id": "i20", "kind": "coffee", "x": 1.85, "y": 6.05, "rot": 90}, {"id": "i21", "kind": "loungechair", "x": 1.75, "y": 4.45, "rot": 0}, {"id": "i22", "kind": "sideboard", "x": 4.35, "y": 7.05, "rot": 180, "w": 1.1, "c": "#74492c"}, {"id": "i23", "kind": "tablelamp", "x": 4.6, "y": 7.05, "rot": 0}, {"id": "i24", "kind": "speaker", "x": 4.05, "y": 7.05, "rot": 0}, {"id": "i25", "kind": "camera", "x": 8.05, "y": 3.12, "rot": 315, "fov": 100, "range": 8, "planned": true}, {"id": "i26", "kind": "floorlamp", "x": 3.2, "y": 4.7, "rot": 0, "entity": "light.gulvlampe"}, {"id": "i27", "kind": "plant", "x": 0.4, "y": 7, "rot": 0}, {"id": "i28", "kind": "shelf", "x": 0.28, "y": 3.95, "rot": 90, "w": 1.3}, {"id": "i29", "kind": "table", "x": 6.3, "y": 5.2, "rot": 0, "w": 1.9}, {"id": "i30", "kind": "chair", "x": 5.8, "y": 4.5, "rot": 0}, {"id": "i31", "kind": "chair", "x": 6.8, "y": 4.5, "rot": 0}, {"id": "i32", "kind": "chair", "x": 5.8, "y": 5.9, "rot": 180}, {"id": "i33", "kind": "chair", "x": 6.8, "y": 5.9, "rot": 180}, {"id": "i34", "kind": "pendant", "x": 6.3, "y": 5.2, "rot": 0, "entity": "light.spisebord", "c": "#c79a4b"}, {"id": "i35", "kind": "vacuum", "x": 4.4, "y": 3.35, "rot": 0, "entity": "vacuum.robot"}, {"id": "i36", "kind": "radiator", "x": 8.05, "y": 5.6, "rot": 270, "entity": "climate.stue"}, {"id": "i37", "kind": "palm", "x": 7.8, "y": 7, "rot": 0}, {"id": "i38", "kind": "gardensofa", "x": 1.6, "y": 7.95, "rot": 0}, {"id": "i39", "kind": "roundcoffee", "x": 1.6, "y": 8.9, "rot": 0}, {"id": "i40", "kind": "camera", "x": 0.15, "y": 7.52, "rot": 40, "entity": "camera.terrasse", "fov": 110, "range": 8}, {"id": "i41", "kind": "flowerbed", "x": 3.6, "y": 9.65, "rot": 0, "w": 2}, {"id": "i42", "kind": "lounger", "x": 6.1, "y": 8.75, "rot": 180}, {"id": "i43", "kind": "lounger", "x": 7.1, "y": 8.75, "rot": 180}, {"id": "i44", "kind": "bbq", "x": 0.45, "y": 9.4, "rot": 0}, {"id": "i45", "kind": "lamp", "x": 4.2, "y": 8.6, "rot": 0, "entity": "light.terrasse"}, {"id": "i46", "kind": "plant", "x": 7.85, "y": 7.9, "rot": 0}]}, {"id": "f1", "name": "1. sal", "rooms": [{"id": "kontor", "name": "Kontor", "area": "kontor", "kind": "office", "x": 0, "y": 0, "w": 3, "d": 3}, {"id": "repos", "name": "Repos", "area": "repos", "kind": "hall", "x": 3, "y": 0, "w": 2.2, "d": 3}, {"id": "barn", "name": "Børneværelse", "area": "barn", "kind": "kid", "x": 5.2, "y": 0, "w": 3, "d": 3}, {"id": "sove", "name": "Soveværelse", "area": "sove", "kind": "bed", "x": 0, "y": 3, "w": 5.2, "d": 4.4}, {"id": "bad2", "name": "Bad ovenpå", "area": "bad2", "kind": "bath", "x": 5.2, "y": 3, "w": 3, "d": 4.4}], "openings": [{"id": "p1", "type": "door", "dir": "v", "x": 3, "y": 2.2, "w": 0.85}, {"id": "p2", "type": "door", "dir": "v", "x": 5.2, "y": 2.2, "w": 0.85}, {"id": "p3", "type": "door", "dir": "h", "x": 4.4, "y": 3, "w": 0.85}, {"id": "p4", "type": "door", "dir": "v", "x": 5.2, "y": 6.4, "w": 0.8}, {"id": "p5", "type": "window", "dir": "h", "x": 1.5, "y": 0, "w": 1.4}, {"id": "p6", "type": "window", "dir": "h", "x": 6.7, "y": 0, "w": 1.4}, {"id": "p7", "type": "window", "dir": "h", "x": 2.4, "y": 7.4, "w": 2, "entity": "binary_sensor.sovevindue"}, {"id": "p8", "type": "window", "dir": "v", "x": 8.2, "y": 5.2, "w": 1}], "items": [{"id": "i47", "kind": "desk", "x": 1.2, "y": 0.46, "rot": 0}, {"id": "i48", "kind": "officechair", "x": 1.2, "y": 1.15, "rot": 180}, {"id": "i49", "kind": "computer", "x": 0.25, "y": 1.2, "rot": 90}, {"id": "i50", "kind": "printer3d", "x": 2.6, "y": 0.42, "rot": 0, "entity": "switch.printer"}, {"id": "i51", "kind": "shelf", "x": 0.28, "y": 2.1, "rot": 90, "w": 1.4}, {"id": "i52", "kind": "lamp", "x": 1.5, "y": 1.5, "rot": 0, "entity": "light.kontor"}, {"id": "i53", "kind": "plant", "x": 0.4, "y": 0.4, "rot": 0}, {"id": "i54", "kind": "stairs", "x": 3.6, "y": 1.35, "rot": 0}, {"id": "i55", "kind": "lamp", "x": 4.5, "y": 1.4, "rot": 0, "entity": "light.repos"}, {"id": "i56", "kind": "single", "x": 7.6, "y": 1.15, "rot": 0}, {"id": "i57", "kind": "tipi", "x": 6, "y": 2.3, "rot": 180}, {"id": "i58", "kind": "toybox", "x": 7.6, "y": 2.72, "rot": 180}, {"id": "i59", "kind": "rug", "x": 6.4, "y": 1.3, "rot": 0, "w": 1.3, "d": 1.1}, {"id": "i60", "kind": "lamp", "x": 6.6, "y": 1.5, "rot": 0, "entity": "light.barn"}, {"id": "i61", "kind": "shelf", "x": 5.75, "y": 0.27, "rot": 0, "w": 0.8}, {"id": "i62", "kind": "bed", "x": 1.2, "y": 5.2, "rot": 90, "c": "#3f5a46"}, {"id": "i63", "kind": "nightstand", "x": 0.32, "y": 4.1, "rot": 90}, {"id": "i64", "kind": "nightstand", "x": 0.32, "y": 6.3, "rot": 90}, {"id": "i65", "kind": "tablelamp", "x": 0.32, "y": 6.3, "rot": 0}, {"id": "i66", "kind": "wardrobe", "x": 2, "y": 3.4, "rot": 0, "w": 2}, {"id": "i67", "kind": "rug", "x": 2.7, "y": 5.3, "rot": 90, "w": 1.9, "d": 1.1}, {"id": "i68", "kind": "lamp", "x": 2.6, "y": 5.2, "rot": 0, "entity": "light.sove"}, {"id": "i69", "kind": "armchair", "x": 4.5, "y": 6.7, "rot": 180}, {"id": "i70", "kind": "plant", "x": 4.7, "y": 5, "rot": 0, "w": 0.55}, {"id": "i71", "kind": "bathtub", "x": 7.7, "y": 5.6, "rot": 270, "w": 1.7}, {"id": "i72", "kind": "toilet", "x": 6, "y": 3.45, "rot": 0}, {"id": "i73", "kind": "sink", "x": 7.2, "y": 3.35, "rot": 0, "w": 1.2}, {"id": "i74", "kind": "washer", "x": 5.6, "y": 4.6, "rot": 90}, {"id": "i75", "kind": "dryer", "x": 5.6, "y": 5.25, "rot": 90}, {"id": "i76", "kind": "lamp", "x": 6.7, "y": 5, "rot": 0, "entity": "light.bad2"}]}]}}]}
+{
+  "fill": [
+    {
+      "type": "roommate/homes/save",
+      "home": "main",
+      "plan": {
+        "v": 1,
+        "name": "Demohuset",
+        "season": "auto",
+        "north": 20,
+        "buttons": [
+          "script.godnat",
+          "scene.film"
+        ],
+        "floors": [
+          {
+            "id": "f0",
+            "name": "Stueplan",
+            "rooms": [
+              {
+                "id": "entre",
+                "name": "Entré",
+                "area": "entre",
+                "kind": "hall",
+                "x": 0,
+                "y": 0,
+                "w": 2.3,
+                "d": 3
+              },
+              {
+                "id": "bad",
+                "name": "Badeværelse",
+                "area": "bad",
+                "kind": "bath",
+                "x": 2.3,
+                "y": 0,
+                "w": 2.2,
+                "d": 3
+              },
+              {
+                "id": "koekken",
+                "name": "Køkken",
+                "area": "koekken",
+                "kind": "kitchen",
+                "x": 4.5,
+                "y": 0,
+                "w": 3.7,
+                "d": 3,
+                "floor": "tile"
+              },
+              {
+                "id": "stue",
+                "name": "Stue",
+                "area": "stue",
+                "kind": "living",
+                "x": 0,
+                "y": 3,
+                "w": 8.2,
+                "d": 4.4
+              },
+              {
+                "id": "terrasse",
+                "name": "Terrasse",
+                "area": "terrasse",
+                "kind": "outdoor",
+                "x": 0,
+                "y": 7.4,
+                "w": 8.2,
+                "d": 2.5,
+                "outdoor": true
+              }
+            ],
+            "openings": [
+              {
+                "id": "o1",
+                "type": "door",
+                "dir": "h",
+                "x": 0.8,
+                "y": 0,
+                "w": 0.95,
+                "entity": "binary_sensor.hoveddoer"
+              },
+              {
+                "id": "o2",
+                "type": "door",
+                "dir": "v",
+                "x": 2.3,
+                "y": 2.2,
+                "w": 0.8
+              },
+              {
+                "id": "o3",
+                "type": "opening",
+                "dir": "h",
+                "x": 1.2,
+                "y": 3,
+                "w": 1.3
+              },
+              {
+                "id": "o4",
+                "type": "opening",
+                "dir": "h",
+                "x": 5.7,
+                "y": 3,
+                "w": 1.9
+              },
+              {
+                "id": "o5",
+                "type": "window",
+                "dir": "h",
+                "x": 3.4,
+                "y": 0,
+                "w": 0.8
+              },
+              {
+                "id": "o6",
+                "type": "window",
+                "dir": "h",
+                "x": 6.2,
+                "y": 0,
+                "w": 1.6
+              },
+              {
+                "id": "o7",
+                "type": "door",
+                "dir": "h",
+                "x": 5.2,
+                "y": 7.4,
+                "w": 1.1,
+                "entity": "binary_sensor.terrasse"
+              },
+              {
+                "id": "o8",
+                "type": "window",
+                "dir": "h",
+                "x": 2.2,
+                "y": 7.4,
+                "w": 1.9,
+                "entity": "binary_sensor.stuevindue"
+              },
+              {
+                "id": "o9",
+                "type": "window",
+                "dir": "v",
+                "x": 0,
+                "y": 5.2,
+                "w": 1.5
+              },
+              {
+                "id": "o10",
+                "type": "window",
+                "dir": "v",
+                "x": 8.2,
+                "y": 4.4,
+                "w": 1.3
+              }
+            ],
+            "items": [
+              {
+                "id": "i0",
+                "kind": "lamp",
+                "x": 1.15,
+                "y": 1.5,
+                "rot": 0,
+                "entity": "light.entre"
+              },
+              {
+                "id": "i1",
+                "kind": "dresser",
+                "x": 1.99,
+                "y": 0.9,
+                "rot": 270,
+                "w": 1,
+                "d": 0.36,
+                "c": "#74492c"
+              },
+              {
+                "id": "i2",
+                "kind": "rug",
+                "x": 0.8,
+                "y": 0.9,
+                "rot": 0,
+                "w": 1,
+                "d": 0.7,
+                "c": "#4d6076"
+              },
+              {
+                "id": "i3",
+                "kind": "camera",
+                "x": 0.12,
+                "y": 0.12,
+                "rot": 45,
+                "entity": "camera.entre",
+                "fov": 100,
+                "range": 5
+              },
+              {
+                "id": "i4",
+                "kind": "clothesrack",
+                "x": 0.3,
+                "y": 2.3,
+                "rot": 90,
+                "w": 0.9
+              },
+              {
+                "id": "i5",
+                "kind": "lamp",
+                "x": 3.4,
+                "y": 1.5,
+                "rot": 0,
+                "entity": "light.bad"
+              },
+              {
+                "id": "i6",
+                "kind": "toilet",
+                "x": 4.2,
+                "y": 2.45,
+                "rot": 270
+              },
+              {
+                "id": "i7",
+                "kind": "sink",
+                "x": 3.4,
+                "y": 0.35,
+                "rot": 0
+              },
+              {
+                "id": "i8",
+                "kind": "shower",
+                "x": 2.85,
+                "y": 0.55,
+                "rot": 0
+              },
+              {
+                "id": "i9",
+                "kind": "counter",
+                "x": 6.75,
+                "y": 0.41,
+                "rot": 0,
+                "w": 2.7,
+                "c": "#4c6350"
+              },
+              {
+                "id": "i10",
+                "kind": "fridge",
+                "x": 4.95,
+                "y": 0.42,
+                "rot": 0
+              },
+              {
+                "id": "i11",
+                "kind": "coffeemachine",
+                "x": 7.75,
+                "y": 0.36,
+                "rot": 0
+              },
+              {
+                "id": "i12",
+                "kind": "barstool",
+                "x": 5.95,
+                "y": 2.45,
+                "rot": 180
+              },
+              {
+                "id": "i13",
+                "kind": "barstool",
+                "x": 6.65,
+                "y": 2.45,
+                "rot": 180
+              },
+              {
+                "id": "i14",
+                "kind": "dishwasher",
+                "x": 7.79,
+                "y": 1.15,
+                "rot": 270,
+                "entity": "switch.opvask"
+              },
+              {
+                "id": "i15",
+                "kind": "island",
+                "x": 6.3,
+                "y": 1.75,
+                "rot": 0,
+                "w": 1.6,
+                "d": 0.7,
+                "c": "#4c6350"
+              },
+              {
+                "id": "i16",
+                "kind": "pendant",
+                "x": 6.3,
+                "y": 1.75,
+                "rot": 0,
+                "entity": "light.koekken"
+              },
+              {
+                "id": "i17",
+                "kind": "tv",
+                "x": 0.31,
+                "y": 6.1,
+                "rot": 90,
+                "entity": "media_player.tv"
+              },
+              {
+                "id": "i18",
+                "kind": "rug",
+                "x": 1.9,
+                "y": 6.05,
+                "rot": 90,
+                "w": 2.3,
+                "d": 1.6
+              },
+              {
+                "id": "i19",
+                "kind": "sofa",
+                "x": 3.15,
+                "y": 6.05,
+                "rot": 270,
+                "c": "#5d6f7c"
+              },
+              {
+                "id": "i20",
+                "kind": "coffee",
+                "x": 1.85,
+                "y": 6.05,
+                "rot": 90
+              },
+              {
+                "id": "i21",
+                "kind": "loungechair",
+                "x": 1.75,
+                "y": 4.45,
+                "rot": 0
+              },
+              {
+                "id": "i22",
+                "kind": "sideboard",
+                "x": 4.35,
+                "y": 7.05,
+                "rot": 180,
+                "w": 1.1,
+                "c": "#74492c"
+              },
+              {
+                "id": "i23",
+                "kind": "tablelamp",
+                "x": 4.6,
+                "y": 7.05,
+                "rot": 0
+              },
+              {
+                "id": "i24",
+                "kind": "speaker",
+                "x": 4.05,
+                "y": 7.05,
+                "rot": 0
+              },
+              {
+                "id": "i25",
+                "kind": "camera",
+                "x": 8.05,
+                "y": 3.12,
+                "rot": 315,
+                "fov": 100,
+                "range": 8,
+                "planned": true
+              },
+              {
+                "id": "i26",
+                "kind": "floorlamp",
+                "x": 3.2,
+                "y": 4.7,
+                "rot": 0,
+                "entity": "light.gulvlampe"
+              },
+              {
+                "id": "i27",
+                "kind": "plant",
+                "x": 0.4,
+                "y": 7,
+                "rot": 0
+              },
+              {
+                "id": "i28",
+                "kind": "shelf",
+                "x": 0.28,
+                "y": 3.95,
+                "rot": 90,
+                "w": 1.3
+              },
+              {
+                "id": "i29",
+                "kind": "table",
+                "x": 6.3,
+                "y": 5.2,
+                "rot": 0,
+                "w": 1.9
+              },
+              {
+                "id": "i30",
+                "kind": "chair",
+                "x": 5.8,
+                "y": 4.5,
+                "rot": 0
+              },
+              {
+                "id": "i31",
+                "kind": "chair",
+                "x": 6.8,
+                "y": 4.5,
+                "rot": 0
+              },
+              {
+                "id": "i32",
+                "kind": "chair",
+                "x": 5.8,
+                "y": 5.9,
+                "rot": 180
+              },
+              {
+                "id": "i33",
+                "kind": "chair",
+                "x": 6.8,
+                "y": 5.9,
+                "rot": 180
+              },
+              {
+                "id": "i34",
+                "kind": "pendant",
+                "x": 6.3,
+                "y": 5.2,
+                "rot": 0,
+                "entity": "light.spisebord",
+                "c": "#c79a4b"
+              },
+              {
+                "id": "i35",
+                "kind": "vacuum",
+                "x": 4.4,
+                "y": 3.35,
+                "rot": 0,
+                "entity": "vacuum.robot"
+              },
+              {
+                "id": "i36",
+                "kind": "radiator",
+                "x": 8.05,
+                "y": 5.6,
+                "rot": 270,
+                "entity": "climate.stue"
+              },
+              {
+                "id": "i37",
+                "kind": "palm",
+                "x": 7.8,
+                "y": 7,
+                "rot": 0
+              },
+              {
+                "id": "i38",
+                "kind": "gardensofa",
+                "x": 1.6,
+                "y": 7.95,
+                "rot": 0
+              },
+              {
+                "id": "i39",
+                "kind": "roundcoffee",
+                "x": 1.6,
+                "y": 8.9,
+                "rot": 0
+              },
+              {
+                "id": "i40",
+                "kind": "camera",
+                "x": 0.15,
+                "y": 7.52,
+                "rot": 40,
+                "entity": "camera.terrasse",
+                "fov": 110,
+                "range": 8
+              },
+              {
+                "id": "i41",
+                "kind": "flowerbed",
+                "x": 3.6,
+                "y": 9.65,
+                "rot": 0,
+                "w": 2
+              },
+              {
+                "id": "i42",
+                "kind": "lounger",
+                "x": 6.1,
+                "y": 8.75,
+                "rot": 180
+              },
+              {
+                "id": "i43",
+                "kind": "lounger",
+                "x": 7.1,
+                "y": 8.75,
+                "rot": 180
+              },
+              {
+                "id": "i44",
+                "kind": "bbq",
+                "x": 0.45,
+                "y": 9.4,
+                "rot": 0
+              },
+              {
+                "id": "i45",
+                "kind": "lamp",
+                "x": 4.2,
+                "y": 8.6,
+                "rot": 0,
+                "entity": "light.terrasse"
+              },
+              {
+                "id": "i46",
+                "kind": "plant",
+                "x": 7.85,
+                "y": 7.9,
+                "rot": 0
+              }
+            ]
+          },
+          {
+            "id": "f1",
+            "name": "1. sal",
+            "rooms": [
+              {
+                "id": "kontor",
+                "name": "Kontor",
+                "area": "kontor",
+                "kind": "office",
+                "x": 0,
+                "y": 0,
+                "w": 3,
+                "d": 3
+              },
+              {
+                "id": "repos",
+                "name": "Repos",
+                "area": "repos",
+                "kind": "hall",
+                "x": 3,
+                "y": 0,
+                "w": 2.2,
+                "d": 3
+              },
+              {
+                "id": "barn",
+                "name": "Børneværelse",
+                "area": "barn",
+                "kind": "kid",
+                "x": 5.2,
+                "y": 0,
+                "w": 3,
+                "d": 3
+              },
+              {
+                "id": "sove",
+                "name": "Soveværelse",
+                "area": "sove",
+                "kind": "bed",
+                "x": 0,
+                "y": 3,
+                "w": 5.2,
+                "d": 4.4
+              },
+              {
+                "id": "bad2",
+                "name": "Bad ovenpå",
+                "area": "bad2",
+                "kind": "bath",
+                "x": 5.2,
+                "y": 3,
+                "w": 3,
+                "d": 4.4
+              }
+            ],
+            "openings": [
+              {
+                "id": "p1",
+                "type": "door",
+                "dir": "v",
+                "x": 3,
+                "y": 2.2,
+                "w": 0.85
+              },
+              {
+                "id": "p2",
+                "type": "door",
+                "dir": "v",
+                "x": 5.2,
+                "y": 2.2,
+                "w": 0.85
+              },
+              {
+                "id": "p3",
+                "type": "door",
+                "dir": "h",
+                "x": 4.4,
+                "y": 3,
+                "w": 0.85
+              },
+              {
+                "id": "p4",
+                "type": "door",
+                "dir": "v",
+                "x": 5.2,
+                "y": 6.4,
+                "w": 0.8
+              },
+              {
+                "id": "p5",
+                "type": "window",
+                "dir": "h",
+                "x": 1.5,
+                "y": 0,
+                "w": 1.4
+              },
+              {
+                "id": "p6",
+                "type": "window",
+                "dir": "h",
+                "x": 6.7,
+                "y": 0,
+                "w": 1.4
+              },
+              {
+                "id": "p7",
+                "type": "window",
+                "dir": "h",
+                "x": 2.4,
+                "y": 7.4,
+                "w": 2,
+                "entity": "binary_sensor.sovevindue"
+              },
+              {
+                "id": "p8",
+                "type": "window",
+                "dir": "v",
+                "x": 8.2,
+                "y": 5.2,
+                "w": 1
+              }
+            ],
+            "items": [
+              {
+                "id": "i47",
+                "kind": "desk",
+                "x": 1.2,
+                "y": 0.46,
+                "rot": 0
+              },
+              {
+                "id": "i48",
+                "kind": "officechair",
+                "x": 1.2,
+                "y": 1.15,
+                "rot": 180
+              },
+              {
+                "id": "i49",
+                "kind": "computer",
+                "x": 0.25,
+                "y": 1.2,
+                "rot": 90
+              },
+              {
+                "id": "i50",
+                "kind": "printer3d",
+                "x": 2.6,
+                "y": 0.42,
+                "rot": 0,
+                "entity": "switch.printer"
+              },
+              {
+                "id": "i51",
+                "kind": "shelf",
+                "x": 0.28,
+                "y": 2.1,
+                "rot": 90,
+                "w": 1.4
+              },
+              {
+                "id": "i52",
+                "kind": "lamp",
+                "x": 1.5,
+                "y": 1.5,
+                "rot": 0,
+                "entity": "light.kontor"
+              },
+              {
+                "id": "i53",
+                "kind": "plant",
+                "x": 0.4,
+                "y": 0.4,
+                "rot": 0
+              },
+              {
+                "id": "i54",
+                "kind": "stairs",
+                "x": 3.6,
+                "y": 1.35,
+                "rot": 0
+              },
+              {
+                "id": "i55",
+                "kind": "lamp",
+                "x": 4.5,
+                "y": 1.4,
+                "rot": 0,
+                "entity": "light.repos"
+              },
+              {
+                "id": "i56",
+                "kind": "single",
+                "x": 7.6,
+                "y": 1.15,
+                "rot": 0
+              },
+              {
+                "id": "i57",
+                "kind": "tipi",
+                "x": 6,
+                "y": 2.3,
+                "rot": 180
+              },
+              {
+                "id": "i58",
+                "kind": "toybox",
+                "x": 7.6,
+                "y": 2.72,
+                "rot": 180
+              },
+              {
+                "id": "i59",
+                "kind": "rug",
+                "x": 6.4,
+                "y": 1.3,
+                "rot": 0,
+                "w": 1.3,
+                "d": 1.1
+              },
+              {
+                "id": "i60",
+                "kind": "lamp",
+                "x": 6.6,
+                "y": 1.5,
+                "rot": 0,
+                "entity": "light.barn"
+              },
+              {
+                "id": "i61",
+                "kind": "shelf",
+                "x": 5.75,
+                "y": 0.27,
+                "rot": 0,
+                "w": 0.8
+              },
+              {
+                "id": "i62",
+                "kind": "bed",
+                "x": 1.2,
+                "y": 5.2,
+                "rot": 90,
+                "c": "#3f5a46"
+              },
+              {
+                "id": "i63",
+                "kind": "nightstand",
+                "x": 0.32,
+                "y": 4.1,
+                "rot": 90
+              },
+              {
+                "id": "i64",
+                "kind": "nightstand",
+                "x": 0.32,
+                "y": 6.3,
+                "rot": 90
+              },
+              {
+                "id": "i65",
+                "kind": "tablelamp",
+                "x": 0.32,
+                "y": 6.3,
+                "rot": 0
+              },
+              {
+                "id": "i66",
+                "kind": "wardrobe",
+                "x": 2,
+                "y": 3.4,
+                "rot": 0,
+                "w": 2
+              },
+              {
+                "id": "i67",
+                "kind": "rug",
+                "x": 2.7,
+                "y": 5.3,
+                "rot": 90,
+                "w": 1.9,
+                "d": 1.1
+              },
+              {
+                "id": "i68",
+                "kind": "lamp",
+                "x": 2.6,
+                "y": 5.2,
+                "rot": 0,
+                "entity": "light.sove"
+              },
+              {
+                "id": "i69",
+                "kind": "armchair",
+                "x": 4.5,
+                "y": 6.7,
+                "rot": 180
+              },
+              {
+                "id": "i70",
+                "kind": "plant",
+                "x": 4.7,
+                "y": 5,
+                "rot": 0,
+                "w": 0.55
+              },
+              {
+                "id": "i71",
+                "kind": "bathtub",
+                "x": 7.7,
+                "y": 5.6,
+                "rot": 270,
+                "w": 1.7
+              },
+              {
+                "id": "i72",
+                "kind": "toilet",
+                "x": 6,
+                "y": 3.45,
+                "rot": 0
+              },
+              {
+                "id": "i73",
+                "kind": "sink",
+                "x": 7.2,
+                "y": 3.35,
+                "rot": 0,
+                "w": 1.2
+              },
+              {
+                "id": "i74",
+                "kind": "washer",
+                "x": 5.6,
+                "y": 4.6,
+                "rot": 90
+              },
+              {
+                "id": "i75",
+                "kind": "dryer",
+                "x": 5.6,
+                "y": 5.25,
+                "rot": 90
+              },
+              {
+                "id": "i76",
+                "kind": "lamp",
+                "x": 6.7,
+                "y": 5,
+                "rot": 0,
+                "entity": "light.bad2"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "after": {
+    "send": [
+      {
+        "type": "roommate/homes/save",
+        "home": "main",
+        "plan": {
+          "v": 1,
+          "floors": [
+            {
+              "id": "f0",
+              "name": "Hus",
+              "rooms": [
+                {
+                  "id": "a",
+                  "name": "Genstartet",
+                  "kind": "living",
+                  "x": 0,
+                  "y": 0,
+                  "w": 5,
+                  "d": 4
+                }
+              ],
+              "openings": [],
+              "items": []
+            }
+          ]
+        }
+      }
+    ],
+    "see": "Genstartet"
+  }
+}

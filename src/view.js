@@ -316,7 +316,10 @@ class RoomMateView extends HTMLElement {
     this.$(".what")?.remove(); const el = document.createElement("div"); el.className = "what"; el.textContent = `${q.room.name} · ${what}: ${H.nameOf(b, q.entity)}`; this.rm.appendChild(el); this.spotted = Date.now(); this.sc.frame(q.room.id); clearTimeout(this.unspotT); this.unspotT = setTimeout(() => this.unspot(), 20000);
   }
   unspot() { clearTimeout(this.unspotT); this.spotted = null; this.$(".what")?.remove(); if (!this.room) this.sc?.frame(); }
-  async keepAwake() { if (!this.wall || document.hidden || this.lock || !navigator.wakeLock) return; try { this.lock = await navigator.wakeLock.request("screen"); this.lock.addEventListener("release", () => { this.lock = null; }); } catch { this.lock = null; } }
+  async keepAwake() { // én lås ad gangen, og ingen, hvis visningen er lukket, mens der blev spurgt
+    if (!this.wall || document.hidden || this.lock || this.locking || !navigator.wakeLock) return; this.locking = true;
+    try { const lock = await navigator.wakeLock.request("screen"); if (!this.wall || !this.isConnected) return void lock.release().catch(() => {}); this.lock = lock; lock.addEventListener("release", () => { if (this.lock === lock) this.lock = null; }); } catch { /* fx lavt batteri */ } finally { this.locking = false; }
+  }
   row(e) {
     const h = this._h, t = this.t, s = h.states[e], a = s.attributes, d = H.dom(e), off = H.OFFLINE.includes(s.state), on = H.isActive(h, e) || (d === "binary_sensor" && s.state === "on"), nm = esc(H.nameOf(h, e)), bt = (k, i, l) => `<button class="ib" data-a="${k}" aria-label="${l}">${icon(i)}</button>`;
     const txt = () => { const f = h.formatEntityState?.(s); return esc(f ?? `${s.state}${a.unit_of_measurement ? " " + a.unit_of_measurement : ""}`); };
