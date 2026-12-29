@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import (
 from test_guard import STATES, plan
 from test_integration import _call, _open, _setup
 
-from custom_components.roommate import mates
+from custom_components.roommate import address, mates
 from custom_components.roommate.plan import PlanError, check_plan
 
 
@@ -137,3 +137,16 @@ def test_vaerdien_er_et_tal() -> None:
     for wrong in ("12", True, -1, float("inf")):
         with pytest.raises(PlanError):
             check_plan({**plan(), "things": [{**thing, "value": wrong}]})
+
+
+@pytest.mark.parametrize("data", [None, 3, [], {"data": "x"}, {"fund": 5}, {"fund": [3]},
+    {"data": {"BBR_Bygning": {"nodes": 3}}}, {"data": {"BBR_Bygning": {"nodes": [None]}}}],
+)  # fmt: skip
+def test_vroevl_fra_adresser_og_bbr(data) -> None:
+    assert address.suggestions(data) == [] and address.facts(data) is None
+
+
+def test_et_umuligt_tal_i_bbr() -> None:
+    house = {"byg038SamletBygningsareal": 100, "byg026Opfoerelsesaar": float("inf")}
+    found = address.facts({"data": {"BBR_Bygning": {"nodes": [house, 3]}}})
+    assert found["total"] == 100 and found["year"] is None

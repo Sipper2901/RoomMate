@@ -25,7 +25,7 @@ export function areaIndex(hass) {
   cache = { e: hass.entities, d: hass.devices, n: Object.keys(hass.states).length, idx };
   return idx;
 }
-export const nameOf = (hass, e) => (hass.states[e]?.attributes.friendly_name || hass.entities?.[e]?.name || e).trim();
+export const nameOf = (hass, e) => String(hass.states[e]?.attributes.friendly_name || hass.entities?.[e]?.name || e).trim();
 
 export function areaInfo(hass, id) {
   const list = areaIndex(hass)[id] || [], S = hass.states, seen = new Set(), info = { lights: [], windows: [], doors: [], things: [] };
