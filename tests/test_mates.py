@@ -36,3 +36,29 @@ async def test_melder_sig_til_og_fra(hass):
     assert "roommate" in mates.apps(hass, "")
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "roommate" not in mates.apps(hass, "")
+
+
+async def test_soeg_og_fortryd(hass, hass_ws_client):
+    entry = await _setup(hass)
+    mate, client = entry.runtime_data, await hass_ws_client(hass)
+    square = [[0, 0], [4, 0], [4, 4], [0, 4]]
+    room = {"id": "r1", "name": "Stue", "points": square}
+    plan = mate.homes.get("main")["plan"]
+    plan["floors"] = [{"id": "f", "name": "1", "rooms": [room], "openings": [], "items": []}]
+    plan["things"] = [{"id": "t", "name": "Boremaskine", "room": "r1", "spot": "Skabet"}]
+    rows = mates.ask(hass, "find")["roommate"]
+    assert [(r["text"], r["note"]) for r in rows] == [
+        ("Stue", "RoomMate"),
+        ("Boremaskine", "Stue, Skabet"),
+    ]
+    await client.send_json_auto_id({"type": "roommate/homes/delete", "home": "main"})
+    key = (await client.receive_json())["result"]["undo"]
+    assert mates.ask(hass, "find")["roommate"] == []
+    assert not await mate.undo("forkert") and not await mate.undo("")
+    assert await mate.undo(key) and not await mate.undo(key)
+    assert mates.ask(hass, "find")["roommate"] == rows
+    # Et tomt hus kan ikke hentes tilbage, og så er der heller ikke noget at fortryde
+    await client.send_json_auto_id({"type": "roommate/homes/create", "name": "Sommerhus"})
+    new = (await client.receive_json())["result"]["home"]
+    await client.send_json_auto_id({"type": "roommate/homes/delete", "home": new})
+    assert "undo" not in (await client.receive_json())["result"]

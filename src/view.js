@@ -6,7 +6,7 @@ import { topViews } from "./topview.js";
 import { EXPORTS, PICTURES, pdf } from "./files.js";
 import { Replay } from "./replay.js";
 import { icon, esc, CSS, dressRoom } from "./ui.js";
-import { hubTitle, openHub } from "./hub.js";
+import { hubTitle, offerUndo, openHub } from "./hub.js";
 import { lookOf, lookTitle, openLook, wear } from "./look.js";
 import { seasonFor, emptyPlan, WALL_H, LAMPS, SOFT, inRoom as within, areaOf, middle, roomAt, restY, uid } from "./plan.js";
 import * as Bot from "./robot.js";
@@ -408,10 +408,11 @@ class RoomMateView extends HTMLElement {
       if (a === "hub") openHub(this._h); if (a === "insurance") this.insuranceDialog(); if (a === "look") this.looks(); if (a === "build") areaPicker(this.rm, this._h, t, (p) => this.replace(p), this._plan.site); if (a === "shots") this.fromShots(); if (a === "bot") this.fromShots("bot"); if (a === "site") this.siteDialog(); if (a === "buttons") this.buttonDialog(); if (a === "alerts") this.alertDialog(); if (a === "unhide") this.quieten(null); if (a === "models") this.modelDialog(); if (a === "import") this.pickFile(); if (a === "export") this.download(); if (a === "image") this.picture();
       if (a === "restore" || a === "undelete") if (await this.act(a)) this.toast(t("restored"));
       if (a === "clear" && (await ask(this.rm, t("ask_clear"), t, t("clear_yes"), t("can_restore")))) { if (await this.store({ ...emptyPlan(), weather: this._plan.weather, north: this._plan.north }, true)) this.edit(); }
-      if (a === "delete" && (await ask(this.rm, t("ask_del"), t, t("del_yes"), drawn ? t("can_restore") : ""))) { const own = location.pathname.startsWith(`/roommate-${this.homeId}`); if (await this.act("delete")) { this.toast(t("deleted")); if (own) { history.replaceState(null, "", "/roommate"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } })); } } }
-      if (a === "reset" && (await ask(this.rm, t("ask_all"), t, t("del_yes"), t("can_restore")))) if (await this.act("reset")) this.toast(t("deleted"));
+      if (a === "delete" && (await ask(this.rm, t("ask_del"), t, t("del_yes"), drawn ? t("can_restore") : ""))) { const own = location.pathname.startsWith(`/roommate-${this.homeId}`); const x = await this.act("delete"); if (x) { this.gone(x); if (own) { history.replaceState(null, "", "/roommate"); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } })); } } }
+      if (a === "reset" && (await ask(this.rm, t("ask_all"), t, t("del_yes"), t("can_restore")))) { const x = await this.act("reset"); if (x) this.gone(x); }
     });
   }
+  gone(x) { if (x.undo && !this._h.demo) offerUndo(this._h, "roommate", x.undo); else this.toast(this.t("deleted")); }
   async act(what, data = {}) { try { return (await this.api(what, data)) || {}; } catch (e) { console.warn("RoomMate", e); this.toast(this.t("failed")); return null; } }
   async replace(p, own) { // et nyt hus i stedet for det gamle. Det gamle kan gendannes
     if (this._plan.floors.some((f) => f.rooms.length) && !(await ask(this.rm, this.t("replace"), this.t, this.t("replace_yes"), this.t("can_restore")))) return false;

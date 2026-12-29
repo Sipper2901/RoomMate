@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from pathlib import Path
+from secrets import token_hex
 from typing import Any
 
 import aiohttp
@@ -80,6 +81,7 @@ class RoomMate:
         self.models = Models(hass, entry, self.agent)
         self._store = HomeStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._panels: dict[str, str] = {}
+        self.undo_key = ""  # hører til det, der sidst blev slettet
         self.house = House(hass, lambda: self.homes.homes)
         self.away = Away(hass, self.house)
         self.guard = Guard(hass, self.house)
@@ -289,6 +291,15 @@ class RoomMate:
             raise ValueError("BBR refused the question")
         return address.facts(data)
 
+    async def undo(self, key: Any) -> bool:
+        """Hent de huse tilbage, der lige blev slettet."""
+        if not key or key != self.undo_key:
+            return False
+        self.undo_key = ""
+        self.homes.undelete()
+        await self.changed()
+        return True
+
     @callback
     def remove_panels(self) -> None:
         for path in self._panels:
@@ -342,6 +353,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
             backup=room_mate.save_backup,
             look_backup=room_mate.look_backup,
             use_backup=room_mate.use_backup,
+            find=room_mate.house.find_all,
+            undo=room_mate.undo,
         )
     )
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
@@ -384,7 +397,7 @@ def ws_subscribe(
             message = websocket_api.event_message(msg["id"], room_mate.homes.public())
             connection.send_message(message)
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, _send)
+    mates.watch(connection, msg["id"], async_dispatcher_connect(hass, SIGNAL, _send))
     connection.send_result(msg["id"])
     _send()
 
@@ -424,7 +437,7 @@ def ws_mates(
             if stop:
                 stop()
 
-    connection.subscriptions[msg["id"]] = _stop
+    mates.watch(connection, msg["id"], _stop)
     connection.send_result(msg["id"])
     _send()
 
@@ -669,6 +682,7 @@ def _command(name: str, schema: dict[Any, Any], action: Callable[[Homes, dict[st
         if room_mate is None:
             connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
             return
+        before = room_mate.homes.trash
         try:
             result = action(room_mate.homes, msg)
         except ConflictError as err:
@@ -677,8 +691,12 @@ def _command(name: str, schema: dict[Any, Any], action: Callable[[Homes, dict[st
         except PlanError as err:
             connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
             return
+        room_mate.undo_key = ""
+        answer = {"home": result}
+        if name in ("delete", "reset") and room_mate.homes.trash is not before:
+            answer["undo"] = room_mate.undo_key = token_hex(8)
         await room_mate.changed()
-        connection.send_result(msg["id"], {"home": result})
+        connection.send_result(msg["id"], answer)
 
     return handler
 

@@ -22,12 +22,20 @@ class Base extends HTMLElement {
       v.hass = this._hass; v.style.height = "100%"; this.box().replaceChildren(v); this.view = v; this.loading = false;
     }
     if (this.view && !this.unsub && this.isConnected) {
-      const once = { resubscribe: false };
-      if (!this.link) (this.link = this._hass.connection).addEventListener("ready", this.reopen);
-      const u = (this.unsub = this.link.subscribeMessage((m) => { this.data = m; this.push(); }, { type: "roommate/homes/subscribe" }, once));
+      // Numrene begynder forfra efter en genstart, så det gamle må kun meldes fra på sin egen forbindelse
+      // Bliver vi selv meldt fra ved en fejl, kommer der null, og så følges der med igen (se look.js)
+      const link = this.link || this._hass.connection;
+      const follow = (take, type) => {
+        let stop = null, over = false;
+        const open = () => link.subscribeMessage((x) => { if (x !== null) take(x); else if (!over) open().catch(() => {}); }, { type }, { resubscribe: false })
+          .then((off) => { const socket = link.socket; stop = () => (link.socket === socket ? off() : Promise.resolve()); if (over) return stop(); });
+        return open().then(() => () => { over = true; return stop(); });
+      };
+      if (!this.link) (this.link = link).addEventListener("ready", this.reopen);
+      const u = (this.unsub = follow((m) => { this.data = m; this.push(); }, "roommate/homes/subscribe"));
       // lige efter en genstart kan RoomMate mangle et øjeblik. Så prøves igen
       u.catch(() => { if (this.unsub === u) { this.unsub = null; clearTimeout(this.again); this.again = setTimeout(() => this.start(), 3000); } });
-      if (!this.unmates) { const m = (this.unmates = this.link.subscribeMessage((x) => { if (this.view) this.view.mates = x.rows; }, { type: "roommate/mates/subscribe" }, once)); m.catch(() => { if (this.unmates === m) this.unmates = null; }); } // de andre Mate-apps
+      if (!this.unmates) { const m = (this.unmates = follow((x) => { if (this.view) this.view.mates = x.rows; }, "roommate/mates/subscribe")); m.catch(() => { if (this.unmates === m) this.unmates = null; }); } // de andre Mate-apps
     }
   }
   fixed() { return this._config?.home || this.panel?.config?.home || null; }
