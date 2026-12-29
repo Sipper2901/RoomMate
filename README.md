@@ -237,6 +237,7 @@ Tryk på **⋯** øverst til højre. Her kan du skifte hus, bygge forfra, indlæ
 
 ## Godt at vide
 
+- **Fejlrapport:** driller noget, så åbn *Indstillinger → Enheder & tjenester → RoomMate → ⋮ → Download diagnostik*. Filen viser, hvordan appen er sat op, men ingen navne, adresser, noter eller koder.
 - Kun administratorer kan ændre huset. Alle i hjemmet kan se det og styre enhederne.
 - Planen ligger i din Home Assistant og kommer med i sikkerhedskopien. RoomMate sender intet ud af huset, medmindre du selv søger eller bruger en AI på nettet. Søger du efter 3D-modeller, sendes søgeordet til bibliotekerne ovenfor, og telefonen henter små billeder derfra. Søger du under *Hent husets mål og retning*, sendes adressen til Klimadatastyrelsens [Adressevælger](https://adressevaelger.dk), koordinaterne til en Overpass-server (overpass.private.coffee) med data fra [OpenStreetMap](https://www.openstreetmap.org/copyright), og med egen nøgle adressens id til [Datafordeleren](https://datafordeler.dk). Adressen gemmes ikke.
 - Advarslerne og beskederne erstatter ikke en rigtig røgalarm. De kræver, at Home Assistant, nettet og telefonen virker.

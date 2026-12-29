@@ -6,8 +6,11 @@ class Base extends HTMLElement {
   set hass(h) { this._hass = h; if (this.view) this.view.hass = h; else this.start(); }
   get hass() { return this._hass; }
   connectedCallback() { this.start(); }
-  disconnectedCallback() { clearTimeout(this.again); if (this.failed) this.failed = this.loading = false; // ellers prøves der aldrig igen, når kortet vises næste gang
-    for (const k of ["unsub", "unmates"]) { this[k]?.then((u) => u()).catch(() => {}); this[k] = null; } }
+  disconnectedCallback() { this.link?.removeEventListener("ready", this.reopen); this.link = null; if (this.failed) this.failed = this.loading = false; // ellers prøves der aldrig igen, når kortet vises næste gang
+    this.hangUp(); }
+  hangUp() { clearTimeout(this.again); for (const k of ["unsub", "unmates"]) { this[k]?.then((u) => u()).catch(() => {}); this[k] = null; } }
+  // Efter en genstart er Home Assistant klar, før RoomMate er det. Derfor åbner kortet selv igen
+  reopen = () => { if (this.failed) return; this.hangUp(); this.start(); };
   async start() {
     if (!this._hass || !this.isConnected) return;
     if (!this.view && !this.loading) {
@@ -19,10 +22,12 @@ class Base extends HTMLElement {
       v.hass = this._hass; v.style.height = "100%"; this.box().replaceChildren(v); this.view = v; this.loading = false;
     }
     if (this.view && !this.unsub && this.isConnected) {
-      const u = (this.unsub = this._hass.connection.subscribeMessage((m) => { this.data = m; this.push(); }, { type: "roommate/homes/subscribe" }));
+      const once = { resubscribe: false };
+      if (!this.link) (this.link = this._hass.connection).addEventListener("ready", this.reopen);
+      const u = (this.unsub = this.link.subscribeMessage((m) => { this.data = m; this.push(); }, { type: "roommate/homes/subscribe" }, once));
       // lige efter en genstart kan RoomMate mangle et øjeblik. Så prøves igen
       u.catch(() => { if (this.unsub === u) { this.unsub = null; clearTimeout(this.again); this.again = setTimeout(() => this.start(), 3000); } });
-      if (!this.unmates) { const m = (this.unmates = this._hass.connection.subscribeMessage((x) => { if (this.view) this.view.mates = x.rows; }, { type: "roommate/mates/subscribe" })); m.catch(() => { if (this.unmates === m) this.unmates = null; }); } // de andre Mate-apps
+      if (!this.unmates) { const m = (this.unmates = this.link.subscribeMessage((x) => { if (this.view) this.view.mates = x.rows; }, { type: "roommate/mates/subscribe" }, once)); m.catch(() => { if (this.unmates === m) this.unmates = null; }); } // de andre Mate-apps
     }
   }
   fixed() { return this._config?.home || this.panel?.config?.home || null; }
