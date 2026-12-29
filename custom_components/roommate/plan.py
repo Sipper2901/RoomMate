@@ -58,6 +58,11 @@ def _check_things(things: Any) -> None:
         if not isinstance(name, str) or not 0 < len(name) <= 80:
             raise PlanError("thing needs a name")
         _optional(thing, (), ("id", "at", "room", "spot", "note"))
+        value = thing.get("value", 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise PlanError("value must be a number")
+        if not 0 <= value <= 10_000_000:
+            raise PlanError("value is out of range")
 
 
 def check_plan(plan: Any) -> dict[str, Any]:

@@ -18,6 +18,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import post
 from .const import DOMAIN
 from .house import DANGER, OPEN, House
 
@@ -26,11 +27,19 @@ STEP = timedelta(seconds=30)
 PHONE = re.compile(r"^mobile_app_[a-z0-9_]{1,80}\Z")
 CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 SHUT = "ROOMMATE_GOOD_NIGHT"
-DEFAULTS: dict[str, Any] = {"phones": [], "danger": True, "open": True, "night": ""}
+DEFAULTS: dict[str, Any] = {
+    "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
+}  # fmt: skip
+GONE = 5  # minutter, huset skal være tomt, så en tur til postkassen ikke tæller
 SAY = {
     "danger": ("Advarsel: {x}", "Warning: {x}"),
     "over": ("{x} er væk igen", "{x} is over"),
     "open": ("{x} har stået åben i {n} minutter", "{x} has been open for {n} minutes"),
+    "cold": ("{x} står åben", "{x} is open"),
+    "thaw": ("{x} er for varm", "{x} is too warm"),
+    "window": ("Varmen er tændt med åbent vindue · {x}", "Heating is on with a window open · {x}"),
+    "minutes": ("I {n} minutter", "For {n} minutes"),
+    "empty": ("Alle er gået", "Everyone has left"),
     "night": ("Klar til natten?", "Ready for the night?"),
     "light1": ("1 lampe er tændt", "1 light is on"),
     "lights": ("{n} lamper er tændt", "{n} lights are on"),
@@ -58,6 +67,8 @@ def clean(data: Any) -> dict[str, Any]:
         ],
         "danger": bool(data.get("danger", True)),
         "open": bool(data.get("open", True)),
+        "odd": bool(data.get("odd", True)),
+        "empty": bool(data.get("empty", True)),
         "night": night if isinstance(night, str) and CLOCK.match(night) else "",
     }
 
@@ -74,6 +85,11 @@ class Guard:
         self._unwatch: Callable[[], None] | None = None
         self._stops: list[Callable[[], None]] = []
         self._told: dict[str, datetime] = {}  # åbninger, der er sendt besked om
+        self._odd: dict[str, tuple[str, str, float]] = {}  # det, der er anderledes lige nu
+        self._since: dict[str, datetime] = {}
+        self._said: set[str] = set()
+        self._left: datetime | None = None  # da den sidste gik
+        self._home = False
         self._last = dt_util.now()
 
     async def load(self) -> None:
@@ -159,12 +175,64 @@ class Guard:
         now, last = dt_util.now(), self._last
         self._last = now
         self.watch()
+        self._look(now)
         if not self.settings["phones"]:
             return
+        if self.settings["odd"]:
+            self._check_odd(now)
+        if self.settings["empty"]:
+            self._check_empty(now)
         if self.settings["open"]:
             self._check_open(now)
         if self.settings["night"] and self._passed(last, now):
             self._check_night()
+
+    @callback
+    def _look(self, now: datetime) -> None:
+        """Hvad er anderledes nu, og hvornår begyndte det?"""
+        self._odd = self.house.odd()
+        self._since = {k: self._since.get(k, now) for k in self._odd}
+
+    def odd(self) -> list[str]:
+        """Det, der har været anderledes længe nok til, at det er værd at sige."""
+        now = dt_util.now()
+        return [k for k, row in self._odd.items() if self._minutes(k, now) >= row[2]]
+
+    def _minutes(self, key: str, now: datetime) -> float:
+        return (now - self._since[key]).total_seconds() / 60
+
+    @callback
+    def _check_odd(self, now: datetime) -> None:
+        late = self.odd()
+        for key in late:
+            if key in self._said:
+                continue
+            self._said.add(key)
+            kind, name, _ = self._odd[key]
+            text = self.say("minutes", n=round(self._minutes(key, now)))
+            self._send(self.say(kind, x=name), text, f"odd-{key}")
+        for key in self._said - set(self._odd):
+            state = self.hass.states.get(key)
+            if state is not None and state.state in ("unavailable", "unknown"):
+                continue
+            self._said.discard(key)
+            gone = {"message": "clear_notification", "data": {"tag": f"roommate-odd-{key}"}}
+            self._post(gone)
+
+    @callback
+    def _check_empty(self, now: datetime) -> None:
+        """Når den sidste er gået: er noget åbent, ulåst eller tændt?"""
+        people = self.hass.states.async_all("person")
+        if any(p.state == "home" for p in people):
+            self._home, self._left = True, None
+            return
+        if not people or not self._home:
+            return
+        self._left = self._left or now
+        if now - self._left < timedelta(minutes=GONE):
+            return
+        self._home = False
+        self._remind("empty")
 
     def _passed(self, last: datetime, now: datetime) -> bool:
         hour, minute = map(int, self.settings["night"].split(":"))
@@ -198,6 +266,27 @@ class Guard:
             del self._told[entity_id]
             self._post({"message": "clear_notification", "data": {"tag": f"roommate-{entity_id}"}})
 
+    @callback
+    def join(self) -> dict[str, Any]:
+        """Det, de andre apps kan bruge."""
+        return {"today": self.for_today, "night": self.for_night, "shut_down": self.house.shut_down}
+
+    def for_today(self) -> list[dict[str, Any]]:
+        rows = []
+        for key in self.odd():
+            kind, name, _ = self._odd[key]
+            row = {"id": f"odd-{key}", "icon": "⚠️", "text": self.say(kind, x=name)}
+            rows.append({**row, "level": "now", "url": "/roommate", "entities": [key]})
+        return rows
+
+    def for_night(self) -> list[dict[str, str]]:
+        left = self.house.left()
+        icons = {"open": "🚪", "locks": "🔓", "lights": "💡", "tv": "📺"}
+        order = [k for k in ("open", "locks") for _ in left[k]]
+        order += ["lights"] * bool(left["lights"]) + ["tv"] * len(left["tv"])
+        rows = zip(order, self.summary(), strict=True)
+        return [{"icon": icons[kind], "text": text} for kind, text in rows]
+
     def summary(self) -> list[str]:
         left = self.house.left()
         lines = [self.say("opened", x=self.house.name(e)) for e in left["open"]]
@@ -213,6 +302,11 @@ class Guard:
         people = self.hass.states.async_all("person")
         if people and not any(p.state == "home" for p in people):
             return
+        self._remind("night")
+
+    @callback
+    def _remind(self, key: str) -> None:
+        """Kun når der er noget at gøre."""
         if not (lines := self.summary()):
             return
         left = self.house.left()
@@ -221,7 +315,7 @@ class Guard:
             if left["lights"] or left["tv"] or left["locks"]
             else []
         )
-        self._send(self.say("night"), "\n".join(lines), "night", {"actions": actions})
+        self._send(self.say(key), "\n".join(lines), key, {"actions": actions})
 
     async def _tapped(self, event: Event[Any]) -> None:
         if event.data.get("action") == SHUT:
@@ -243,7 +337,7 @@ class Guard:
 
     async def _call(self, phone: str, data: dict[str, Any]) -> None:
         try:
-            await self.hass.services.async_call("notify", phone, data, blocking=True)
+            await post.send(self.hass, phone, data, "now")
         except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.warning("Beskeden til %s kunne ikke sendes: %s", phone, err)
 

@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 OPENING = ("door", "window", "garage_door", "opening")
 DANGER = ("smoke", "moisture", "gas", "carbon_monoxide", "heat", "safety")
 LAMPS = ("lamp", "pendant", "floorlamp", "tablelamp")
 OPEN = ("on", "open", "opening", "unlocked")
 COSY = ("living", "kitchen", "hall")  # de rum, gæster bruger
+
+COLD = re.compile(r"frys|køle|fridge|freez|refrig", re.I)  # en dør, der skal være lukket
+FREEZER = re.compile(r"frys|freez", re.I)
+WARM_FREEZER = -12  # grader. Så er maden ved at tø op
+FRIDGE_MIN, FREEZER_MIN, HEAT_MIN = 3, 30, 10  # minutter, før det er værd at sige
 
 
 class House:
@@ -118,6 +127,54 @@ class House:
                 out["open"].append(entity_id)
         return out
 
+    @callback
+    def odd(self) -> dict[str, tuple[str, str, float]]:
+        """Det, der er anderledes end det plejer: {id: (slags, navn, minutter før vi siger til)}
+
+        En køleskabsdør, der står åben, en fryser, der er for varm, og varme, der er tændt i et
+        rum med åbent vindue."""
+        out: dict[str, tuple[str, str, float]] = {}
+        for entity_id, room in self.places().items():
+            state = self.hass.states.get(entity_id)
+            kind = state.attributes.get("device_class")
+            text = f"{state.name} {entity_id}"
+            if state.domain == "binary_sensor" and kind in OPENING:
+                if state.state == "on" and COLD.search(text):
+                    out[entity_id] = ("cold", state.name, FRIDGE_MIN)
+            elif state.domain == "sensor" and kind == "temperature" and FREEZER.search(text):
+                if (warm := self._celsius(state)) is not None and warm > WARM_FREEZER:
+                    out[entity_id] = ("thaw", state.name, FREEZER_MIN)
+            elif state.domain == "climate" and _heats(state) and self._windows(entity_id, room):
+                out[entity_id] = ("window", room or state.name, HEAT_MIN)
+        return out
+
+    def _celsius(self, state: Any) -> float | None:
+        unit = state.attributes.get("unit_of_measurement")
+        try:
+            value = float(state.state)
+            return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+        except (HomeAssistantError, TypeError, ValueError):
+            return None
+
+    def _windows(self, entity_id: str, name: str) -> list[str]:
+        """Åbne vinduer i det rum, varmen er i."""
+        found: set[str] = set()
+        for floor in self.floors():
+            for room in floor["rooms"]:
+                area = self.in_area(room["area"]) if room.get("area") else set()
+                here = {i.get("entity") for i in floor["items"] if _inside(room, i)}
+                if room["name"] != name or entity_id not in area | here:
+                    continue
+                for other in area - set(room.get("hide") or []):
+                    state = self.hass.states.get(other)
+                    if state and state.attributes.get("device_class") == "window":
+                        found.add(other)
+                for o in floor["openings"]:
+                    if o.get("entity") and o.get("type") == "window" and _inside(room, o):
+                        found.add(o["entity"])
+        states = ((e, self.hass.states.get(e)) for e in found)
+        return sorted(e for e, s in states if s and s.state in OPEN)
+
     async def shut_down(self) -> dict[str, list[str]]:
         """Sluk og lås. Porte, døre og vinduer lukkes aldrig af sig selv, de bliver kun nævnt."""
         left = self.left()
@@ -170,6 +227,15 @@ class House:
         )
         place = ", ".join(p for p in (thing.get("spot"), thing.get("note")) if p)
         return thing["name"], place, room
+
+
+def _heats(state: Any) -> bool:
+    """Er varmen tændt lige nu? Kan termostaten ikke selv sige det, så ud fra graderne."""
+    if action := state.attributes.get("hvac_action"):
+        return action == "heating"
+    now, want = (state.attributes.get(k) for k in ("current_temperature", "temperature"))
+    good = isinstance(now, int | float) and isinstance(want, int | float)
+    return state.state in ("heat", "auto", "heat_cool") and good and now < want
 
 
 def _match(wanted: str, name: str) -> int:

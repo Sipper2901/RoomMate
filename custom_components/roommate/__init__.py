@@ -20,7 +20,8 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
@@ -28,7 +29,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import address, ai, building, mates
+from . import address, ai, building, hub, mates
 from .away import Away
 from .const import (
     ADDRESS_TOKEN,
@@ -92,6 +93,83 @@ class RoomMate:
         await self.guard.load()
         self.voice.listen()
         await self.update_panels()
+
+    @property
+    def danish(self) -> bool:
+        return (self.hass.config.language or "en").startswith("da")
+
+    async def trip(self, on: bool, back: Any = None) -> list[str]:
+        """Feriehjem, og hvad der mangler at blive lukket, før man går."""
+        danish = self.danish
+        if not on:
+            if not self.away.trip:
+                return []  # det var ikke rejsen, der slog det til
+            await self.away.turn_off()
+            return ["Feriehjem er slået fra" if danish else "Holiday home is off"]
+        lines = []
+        if not self.away.on:
+            try:
+                await self.away.turn_on()
+                self.away.trip = True
+                await self.away.save()
+                lines.append(
+                    "Feriehjem er slået til: lyset tændes, som når I er hjemme"
+                    if danish
+                    else "Holiday home is on: the lights turn on as if you were home"
+                )
+            except HomeAssistantError:
+                lines.append(
+                    "Feriehjem kunne ikke starte, for der er for lidt historik for lyset"
+                    if danish
+                    else "Holiday home couldn't start, there is too little light history"
+                )
+        first = "Husk" if danish else "Remember"
+        left = self.house.left()
+        if left["open"] or left["locks"]:
+            count = len(left["open"]) + len(left["locks"])
+            lines.append(f"{first}: {', '.join(self.guard.summary()[:count])}")
+        return lines
+
+    def setup(self) -> list[dict[str, Any]]:
+        settings = self.guard.settings
+        if not self.homes.homes or not self.house.places():
+            return []  # uden en tegning er der intet at holde øje med
+        text = (
+            "Sig til kl. 22.30, hvis noget er åbent eller tændt"
+            if self.danish
+            else "Tell me at 10:30 pm if something is open or on"
+        )
+        night = {"id": "night", "icon": "🌙", "text": text, "done": bool(settings["night"])}
+        return [*hub.setup_rows(self.hass, self.danish, {"phones": settings["phones"]}), night]
+
+    async def use_setup(self, ids: list[str]) -> None:
+        new = dict(self.guard.settings)
+        for row in self.setup():
+            if row["id"] in ids and not row["done"]:
+                new[row["id"]] = row.get("value") or "22:30"
+        await self.guard.change(new)
+
+    def insurance(self, home_id: str) -> dict[str, Any]:
+        """Alt af værdi rum for rum: FixMates ting og dem, der er lagt ind på tegningen."""
+        plan = self.homes.get(home_id)["plan"]
+        names = {r["id"]: r["name"] for f in plan["floors"] for r in f["rooms"]}
+        areas = ar.async_get(self.hass)
+        rows = []
+        for app, found in mates.ask(self.hass, "insurance", DOMAIN).items():
+            for row in found:
+                area = areas.async_get_area(row.get("area") or "")
+                rows.append({**row, "app": app, "room": area.name if area else ""})
+        have = {str(r["name"]).casefold() for r in rows}
+        for thing in plan.get("things", []):
+            if thing["name"].casefold() not in have and thing.get("value"):
+                row = {"id": thing["id"], "name": thing["name"], "price": thing["value"]}
+                rows.append({**row, "room": names.get(thing.get("room"), ""), "files": []})
+        rows.sort(key=lambda r: (not r["room"], r["room"].casefold(), r["name"].casefold()))
+        return {
+            "rows": rows,
+            "currency": self.hass.config.currency,
+            "fixmate": "fixmate" in mates.apps(self.hass, DOMAIN),
+        }
 
     async def changed(self) -> None:
         await self._store.async_save(self.homes.as_dict())
@@ -206,6 +284,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_models)
         websocket_api.async_register_command(hass, ws_ai)
         websocket_api.async_register_command(hass, ws_alerts)
+        websocket_api.async_register_command(hass, ws_insurance)
         _register_services(hass)
         hass.http.register_view(ModelView())
         hass.http.register_view(UploadView())
@@ -215,8 +294,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
 
     room_mate = entry.runtime_data = RoomMate(hass, url, entry, str(version))
     await room_mate.load()
+    await hub.attach(hass, entry)
     hass.data[DOMAIN]["current"] = room_mate
-    entry.async_on_unload(mates.join(hass, DOMAIN, "RoomMate", f"/{PANEL_URL}"))
+    entry.async_on_unload(
+        mates.join(
+            hass,
+            DOMAIN,
+            "RoomMate",
+            f"/{PANEL_URL}",
+            **room_mate.guard.join(),
+            trip=room_mate.trip,
+            setup=room_mate.setup,
+            use_setup=room_mate.use_setup,
+        )
+    )
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu
 
     entry.async_on_unload(room_mate.away.stop)
@@ -469,6 +560,25 @@ async def ws_alerts(
     if msg["test"]:
         await guard.test()
     connection.send_result(msg["id"], {"settings": guard.settings, "phones": guard.phones()})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "roommate/homes/insurance", vol.Required("home"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_insurance(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Listen til forsikringen."""
+    try:
+        if (room_mate := _loaded(hass)) is None:
+            raise PlanError("RoomMate is not set up")
+        found = room_mate.insurance(msg["home"])
+    except PlanError as err:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, str(err))
+        return
+    connection.send_result(msg["id"], found)
 
 
 def _register_services(hass: HomeAssistant) -> None:

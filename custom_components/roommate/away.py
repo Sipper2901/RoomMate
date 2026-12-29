@@ -28,6 +28,7 @@ class Away:
         self.on = False
         self.events: list[dict[str, Any]] = []
         self.lit: set[str] = set()
+        self.trip = False  # slået til af "Vi rejser", så det også skal slås fra igen
         self.changed: Callable[[], None] = lambda: None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.away")
         self._last = dt_util.now()
@@ -37,6 +38,7 @@ class Away:
         data = await self._store.async_load() or {}
         self.events = data.get("events", [])
         self.lit = set(data.get("lit", []))
+        self.trip = bool(data.get("trip"))
         if data.get("on"):
             self._start()
 
@@ -63,17 +65,17 @@ class Away:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_no_history")
         self.lit = set()
         self._start()
-        await self._save()
+        await self.save()
 
     async def turn_off(self) -> None:
         if not self.on:
             return
         self.stop()
-        self.on = False
+        self.on = self.trip = False
         if self.lit and not self.someone_home:  # ellers har de hjemme selv styr på lyset
             await self._call("turn_off", sorted(self.lit), {})
         self.lit = set()
-        await self._save()
+        await self.save()
 
     async def _read(self, lights: list[str]) -> list[dict[str, Any]]:
         if "recorder" not in self.hass.config.components:
@@ -122,7 +124,7 @@ class Away:
         if self.someone_home:
             if self.lit:
                 self.lit = set()
-                await self._save()
+                await self.save()
             self.changed()
             return
         events = week.due(self.events, last, now)
@@ -134,7 +136,7 @@ class Away:
             await self._call("turn_on" if event["on"] else "turn_off", [event["e"]], data)
             (self.lit.add if event["on"] else self.lit.discard)(event["e"])
         if events:
-            await self._save()
+            await self.save()
         self.changed()
 
     async def _call(self, service: str, lights: list[str], data: dict[str, Any]) -> None:
@@ -142,8 +144,8 @@ class Away:
             "light", service, {"entity_id": lights, **data}, blocking=False
         )
 
-    async def _save(self) -> None:
+    async def save(self) -> None:
         await self._store.async_save(
-            {"on": self.on, "events": self.events, "lit": sorted(self.lit)}
+            {"on": self.on, "events": self.events, "lit": sorted(self.lit), "trip": self.trip}
         )
         self.changed()

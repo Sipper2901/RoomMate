@@ -31,6 +31,12 @@
 
 👆 **One-tap control.** Tap a lamp to switch it. Hold a room for all its lights. Tap a room to zoom in and see every device.
 
+❄️ **Something is different.** Get a message when the fridge or freezer is left open, when the freezer is too warm, or when the heating is on with a window open.
+
+🚪 **When the last one leaves.** If something is open, unlocked or on five minutes later, you get a message and can shut down with one tap.
+
+📄 **Insurance list.** Everything of value, room by room, with price, serial number and pictures from [FixMate](https://github.com/Sipper2901/FixMate). Print the list or download it for a spreadsheet.
+
 🪟 **Doors and windows that open.** If a door or window has a sensor, it swings open in the home when it is open. If the sensor is missing, tap *Edit* and then the door, and choose it.
 
 🌡️ **Overview.** Open doors and windows show on the home, and the thermometer colours rooms by temperature.
@@ -94,6 +100,17 @@
 🇬🇧 🇩🇰 **English and Danish.** RoomMate follows the language of your Home Assistant. Other languages get English.
 
 🎨 **Your own look.** Choose colour, style and light or dark under **⋯**.
+
+## ✨ All Mate apps in one
+
+Tap ✨ at the top. The menu is the same in all seven apps and only shows what your apps can use.
+
+- ☀️ **Today.** The most important things from every app in one place. In the evening it also shows what is open or on before you go to bed.
+- 📷 **Scan anything.** Take a photo of a receipt, a bottle, a filament spool, a parcel message or a rating plate, and the right app opens with the fields filled in. It needs an AI that can read photos. The photo is only sent to the one you have chosen in Home Assistant.
+- 🎉 **Guests** and 🧳 **We're going away.** One tap gets every app ready for your guests, or puts the home on pause until you are back.
+- 💰 **Saved.** What the apps have saved you this month and this year. Estimates are marked.
+- 🔔 **Notifications.** Quiet at night, wait until I'm home, and several messages gathered into one. Smoke, water, timers and other urgent things always get through.
+- 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
 
 ## Together with the other Mate apps
 
@@ -186,7 +203,7 @@ Turn on **Vacation lights** under **⋯**, or use the switch *RoomMate Vacation 
 
 ## Messages on your phone
 
-Choose **⋯ → Messages on your phone** and tick the phones that should get them. Tap **Send a test** to see that it works. How long something may stay open is set under **the pencil → More**. The good night check is only sent when someone is home and there is something to do. The *Turn off and lock* button in the message turns off lights and TVs and locks the doors.
+Choose **⋯ → Messages on your phone** and tick the phones that should get them. Tap **Send a test** to see that it works. How long something may stay open is set under **the pencil → More**. The good night check is only sent when someone is home and there is something to do. *Something is different* and *When the last person leaves* are on from the start and can be turned off in the same place. The *Turn off and lock* button in the message turns off lights and TVs and locks the doors.
 
 ## Actions
 
