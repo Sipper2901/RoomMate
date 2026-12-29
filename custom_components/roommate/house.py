@@ -145,12 +145,12 @@ class House:
             text = f"{state.name} {entity_id}"
             if state.domain == "binary_sensor" and kind in OPENING:
                 if state.state == "on" and COLD.search(text):
-                    out[entity_id] = ("cold", state.name, FRIDGE_MIN)
+                    out[entity_id] = ("cold", str(state.name), FRIDGE_MIN)
             elif state.domain == "sensor" and kind == "temperature" and FREEZER.search(text):
                 if (warm := self._celsius(state)) is not None and warm > WARM_FREEZER:
-                    out[entity_id] = ("thaw", state.name, FREEZER_MIN)
+                    out[entity_id] = ("thaw", str(state.name), FREEZER_MIN)
             elif state.domain == "climate" and _heats(state) and self._windows(entity_id, room):
-                out[entity_id] = ("window", room or state.name, HEAT_MIN)
+                out[entity_id] = ("window", room or str(state.name), HEAT_MIN)
         return out
 
     def _celsius(self, state: Any) -> float | None:
@@ -211,7 +211,7 @@ class House:
 
     def name(self, entity_id: str) -> str:
         state = self.hass.states.get(entity_id)
-        return state.name if state else entity_id
+        return str(state.name) if state else entity_id
 
     def find(self, text: str) -> tuple[str, str, str] | None:
         """Hvor ligger en ting? Giver navn, sted og rum."""

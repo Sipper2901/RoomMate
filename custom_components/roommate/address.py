@@ -30,7 +30,8 @@ BBR_QUERY = """query Byg($id: String!, $t: DafDateTime!) {
 def suggestions(data: Any) -> list[dict[str, Any]]:
     """Svaret på en søgning. Et vejnavn uden nummer har intet id, så der skal søges videre."""
     out = []
-    for hit in data.get("fund") or [] if isinstance(data, dict) else []:
+    hits = data.get("fund") if isinstance(data, dict) else None
+    for hit in hits if isinstance(hits, list) else []:
         if not isinstance(hit, dict) or not isinstance(hit.get("titel"), str):
             continue
         number = hit.get("type") == "husnummer" and UUID.match(str(hit.get("id") or ""))
@@ -83,14 +84,16 @@ def point(data: Any) -> tuple[float, float]:
 def _positive(value: Any) -> int | None:
     try:
         number = int(float(value))
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         return None
     return number if number > 0 else None
 
 
 def facts(data: Any) -> dict[str, Any] | None:
     """Boligen på adressen: den største bygning, der ikke er et udhus."""
-    nodes = ((data.get("data") or {}).get("BBR_Bygning") or {}).get("nodes") or []
+    for key in ("data", "BBR_Bygning", "nodes"):
+        data = data.get(key) if isinstance(data, dict) else None
+    nodes = [n for n in data if isinstance(n, dict)] if isinstance(data, list) else []
     alive = [n for n in nodes if str(n.get("status") or "") not in GONE]
     # anvendelse 910 og op er garager, carporte og udhuse
     homes = [n for n in alive if (_positive(n.get("byg021BygningensAnvendelse")) or 0) < 900]
