@@ -57,7 +57,7 @@ async function small(file) {
 /* ---------- tegneværktøjet ---------- */
 export class Editor {
   constructor(host, { plan, hass, t, floor, save, close, toast, picture, api, things }) {
-    this.pics = []; Object.assign(this, { host, hass, t, save, close, toast, api, things }); this.plan = this.lift(clone(plan));
+    this.pics = []; Object.assign(this, { host, hass, t, save, close: () => { if (!this.gone) close(); }, toast, api, things }); /* lukkes den, mens der gemmes, må den ikke lukkes igen */ this.plan = this.lift(clone(plan));
     if (!this.plan.floors.length) this.plan.floors.push({ id: uid("f"), name: t("floor") + " 1", rooms: [], openings: [], items: [] });
     this.fi = Math.max(0, this.plan.floors.findIndex((f) => f.id === floor));
     this.hist = []; this.tool = null; this.sel = null; this.ptr = new Map(); this.orig = JSON.stringify(this.plan);
@@ -90,7 +90,7 @@ export class Editor {
     h.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.f) { if (+b.dataset.f === this.fi) this.panel("floor"); else { this.fi = +b.dataset.f; this.sel = null; this.tool = null; this.fit(); if (this.pan) this.panel(this.pan); this.all(); } } else if (b.dataset.a === "undo") this.undo();
-      else if (b.dataset.a === "addf") { this.mark(); const p = this.f; this.plan.floors.push({ id: uid("f"), name: `${t("floor")} ${this.plan.floors.length + 1}`, rooms: [], openings: [], items: [] }); this.fi = this.plan.floors.length - 1; void p; this.sel = null; this.all(); } else if (b.dataset.a === "close") { if (JSON.stringify(this.plan) === this.orig || (await ask(this.el, t("discard"), t, t("discard_yes")))) this.close(); } else if (b.dataset.a === "save") {
+      else if (b.dataset.a === "addf") { this.mark(); this.plan.floors.push({ id: uid("f"), name: `${t("floor")} ${this.plan.floors.length + 1}`, rooms: [], openings: [], items: [] }); this.fi = this.plan.floors.length - 1; this.sel = null; this.tool = null; this.fit(); if (this.pan) this.panel(this.pan); this.all(); } else if (b.dataset.a === "close") { if (JSON.stringify(this.plan) === this.orig || (await ask(this.el, t("discard"), t, t("discard_yes")))) this.close(); } else if (b.dataset.a === "save") {
         b.disabled = true; await this.rubs;
         const p = clone(this.plan); for (const f of p.floors) if (f.photo) f.photo.src = this.pic(f.photo.src);
         for (const f of p.floors) { const L = wallLines(f); f.openings = f.openings.filter((o) => L.some((w) => onWall(w, o))); }
@@ -152,7 +152,7 @@ export class Editor {
     const m = (p) => ({ x: (p.px - this.ox) / this.s, y: (p.py - this.oy) / this.s });
     this.svg.addEventListener("pointerdown", (e) => {
       this.svg.setPointerCapture(e.pointerId); const p = at(e); this.ptr.set(e.pointerId, p);
-      if (this.ptr.size === 2) { if (this.drag?.moved && this.drag.snap) { this.plan = JSON.parse(this.drag.snap); this.hist.pop(); } const [a, b] = [...this.ptr.values()]; this.drag = null; this.pinch = { d: Math.hypot(a.px - b.px, a.py - b.py), s: this.s, w: m({ px: (a.px + b.px) / 2, py: (a.py + b.py) / 2 }) }; return; }
+      if (this.ptr.size === 2) { const D = this.drag, back = D?.moved && D.type !== "pan"; if (back) { this.plan = JSON.parse(D.snap); this.hist.pop(); } const [a, b] = [...this.ptr.values()]; this.drag = null; this.pinch = { d: Math.hypot(a.px - b.px, a.py - b.py), s: this.s, w: m({ px: (a.px + b.px) / 2, py: (a.py + b.py) / 2 }) }; if (back) { if (this.pan) this.panel(this.pan); this.all(); } return; } // panelet skal rette i den plan, der gælder nu
       const q = m(p), tg = e.target;
       if (["door", "window", "opening"].includes(this.tool)) { const n = nearestWall(this.f, q.x, q.y); if (n) { this.mark(); const o = { id: uid("o"), type: this.tool, ...placeOnWall(n, this.tool === "door" ? 0.85 : 1.3) }; this.f.openings.push(o); this.sel = o.id; this.tool = null; this.all(); } return; }
       const d = { p, q, snap: JSON.stringify(this.plan) };
@@ -314,8 +314,8 @@ export class Editor {
       try { await use(own ? m : { ...m, ...(await this.api("models", { do: "fetch", model: m.id })).model }); } catch (x) { console.warn("RoomMate", x); say(x); if (!this.gone && this.pan === "thing") show(); } finally { this.busy = false; }
     };
     res.onchange = async (e) => {
-      const file = e.target.files?.[0]; if (!file || this.busy) return; this.busy = true; this.toast(t("fetching"));
-      try { if (file.size > 40e6) throw new Error("too large"); try { await readModel(await file.arrayBuffer()); } catch { throw new Error("GLB"); } const r = await this.hass.fetchWithAuth(`/api/roommate/upload?name=${encodeURIComponent(file.name.replace(/\.glb$/i, ""))}`, { method: "POST", body: file }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 413 ? "too large" : "failed")); if (!inp.value) inp.value = ""; await use(j); } catch (x) { console.warn("RoomMate", x); say(x); } finally { this.busy = false; }
+      const file = e.target.files?.[0]; if (!file || this.busy) return; e.target.value = ""; this.busy = true; this.toast(t("fetching"));
+      try { if (file.size > 40e6) throw new Error("too large"); try { await readModel(await file.arrayBuffer()); } catch { throw new Error("GLB"); } const r = await this.hass.fetchWithAuth(`/api/roommate/upload?name=${encodeURIComponent(file.name.replace(/\.glb$/i, ""))}`, { method: "POST", body: file }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 413 ? "too large" : "failed")); await use(j); } catch (x) { console.warn("RoomMate", x); say(x); } finally { this.busy = false; }
     };
     return { show, search, stop: () => { res.onclick = res.onchange = null; } };
   }
@@ -426,7 +426,7 @@ export class Editor {
       this.ft.onclick = async (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (a === "ok") end(); if (a === "pick") this.ft.querySelector("[type=file]").click(); if (a === "rm") { this.mark(); delete f.photo; this.panel("photo"); } if (a === "find") { await this.rubs; this.detect(); } if (a === "ai") this.panel("ai"); if (a === "shots") this.panel("shots"); if (a === "bot") this.panel("bot"); if (a === "rub") { this.tool = rub ? "photo" : "erase"; this.panel("photo"); } };
       this.ft.onchange = async (e) => {
         if ("brush" in e.target.dataset) { this.brush = +e.target.value; return; } if (e.target.type === "number") { const v = parseFloat(e.target.value); if (v > 0) { this.mark(); f.photo.w = v; this.draw(); } return; }
-        if (e.target.files[0]) this.setPhoto(e.target.files[0]);
+        const file = e.target.files[0]; e.target.value = ""; if (file) this.setPhoto(file); // samme fil skal kunne vælges igen
       };
     } else if (kind === "ai") {
       const L = readers(this.hass); let last = ""; try { last = localStorage.getItem("roommate-ai") || ""; } catch { /* ingen lagerplads */ }

@@ -14,7 +14,7 @@ export class Walk {
     this.safe = window.isSecureContext; if (!this.safe) return this.draw();
     try { const D = window.DeviceOrientationEvent; if (D?.requestPermission && (await D.requestPermission()) !== "granted") throw new Error("denied"); if (D) window.addEventListener("deviceorientation", this.turned); } catch { /* så trykkes der på tegningen */ }
     try { this.cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); } catch { this.cam = null; }
-    if (this.gone) return this.cam?.getTracks().forEach((q) => q.stop()); this.wait = setTimeout(() => { if (!this.last.length) this.draw(); }, 1500); this.draw();
+    if (this.gone) return this.cam?.getTracks().forEach((q) => q.stop()); this.wait = setTimeout(() => { if (this.last.length) return; this.cam?.getTracks().forEach((q) => q.stop()); this.cam = null; /* uden retning bruges kameraet ikke */ this.draw(); }, 1500); this.draw();
   }
   get aims() { return this.last.length > 0; }
   close() { this.gone = true; clearTimeout(this.wait); window.removeEventListener("deviceorientation", this.turned); this.cam?.getTracks().forEach((q) => q.stop()); this.el.remove(); this.ed.walk = null; this.ed.pan = null; this.ed.all(); if (this.count) this.ed.toast(`${this.count} ${this.t("walk_done")}`); }
