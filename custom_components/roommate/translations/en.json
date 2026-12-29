@@ -70,5 +70,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "phone": {
+      "title": "RoomMate can't send to {phone}",
+      "description": "The phone \"{phone}\" is chosen in RoomMate, but it no longer exists in Home Assistant, so its notifications aren't sent. Open the Home Assistant app on the phone, or choose another phone in RoomMate's settings."
+    }
   }
 }

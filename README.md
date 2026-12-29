@@ -33,6 +33,8 @@
 
 ❄️ **Noget er anderledes.** Få besked, når køleskabet eller fryseren står åben, når fryseren er for varm, eller når varmen er tændt med åbent vindue.
 
+💧 **For fugtigt.** Er luften i et rum over 70 % fugtig i tre timer, får du besked, så du kan lufte ud, før der kommer skimmel. Et bad tæller ikke, for det er væk igen inden. Kræver en fugtføler i rummet. Du vælger selv grænsen.
+
 🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.
 
 📄 **Forsikringsliste.** Alt af værdi rum for rum med pris, serienummer og billeder fra [FixMate](https://github.com/Sipper2901/FixMate). Print listen, eller hent den til et regneark.
@@ -111,6 +113,9 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
 - 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
+- 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.
+
+Går noget galt i længere tid, fx fordi en valgt telefon ikke findes mere, står det under **Indstillinger → Reparationer** i Home Assistant. Det forsvinder af sig selv, når det er i orden igen.
 
 ## Sammen med de andre Mate-apps
 

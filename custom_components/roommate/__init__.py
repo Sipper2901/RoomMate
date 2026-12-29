@@ -29,11 +29,12 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import address, ai, building, hub, mates
+from . import address, ai, building, copies, hub, mates, problems
 from .away import Away
 from .const import (
     ADDRESS_TOKEN,
     ADDRESS_URL,
+    BACKUP,
     BBR_URL,
     CONF_ADDRESS_TOKEN,
     CONF_BBR_KEY,
@@ -48,7 +49,7 @@ from .guard import Guard
 from .homes import ConflictError, Homes, migrate
 from .house import House
 from .library import ModelError
-from .models import Models, ModelView, UploadView
+from .models import Models, ModelView, UploadView, clean_items
 from .plan import PlanError
 from .voice import Voice
 
@@ -92,6 +93,9 @@ class RoomMate:
         await self.away.load()
         await self.guard.load()
         self.voice.listen()
+        problems.Problems(
+            self.hass, self.entry, lambda: problems.phones(self.hass, self.guard.settings["phones"])
+        )
         await self.update_panels()
 
     @property
@@ -170,6 +174,35 @@ class RoomMate:
             "currency": self.hass.config.currency,
             "fixmate": "fixmate" in mates.apps(self.hass, DOMAIN),
         }
+
+    # --- den samlede backup ---------------------------------------------------------------
+
+    async def save_backup(self) -> Path:
+        """Husene, beskederne og 3D-modellerne. Nøglerne til bibliotekerne er ikke med."""
+        data = {**self.homes.as_dict(), "guard": self.guard.settings, "models": self.models.items}
+        return await copies.save(self.hass, DOMAIN, BACKUP, data, self.models.files())
+
+    async def _open_backup(self, path: Path) -> tuple[Homes, dict[str, Any]]:
+        data = await copies.load(self.hass, path, DOMAIN, BACKUP)
+        rev = max((h.get("rev", 0) for h in self.homes.homes), default=0) + 1
+        try:
+            return Homes.from_backup(data, rev), data
+        except PlanError as err:
+            raise copies.CopyError("backup") from err
+
+    async def look_backup(self, path: Path) -> str:
+        homes, data = await self._open_backup(path)
+        names = ", ".join(h["name"] for h in homes.homes)
+        count = len(clean_items(data.get("models")))
+        return f"{names} · {count} {'3D-modeller' if self.danish else '3D models'}"
+
+    async def use_backup(self, path: Path) -> bool:
+        homes, data = await self._open_backup(path)
+        await self.models.use_backup(path, data.get("models"))
+        self.homes = homes
+        await self.guard.change(data.get("guard"))
+        await self.changed()
+        return True
 
     async def changed(self) -> None:
         await self._store.async_save(self.homes.as_dict())
@@ -306,6 +339,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
             trip=room_mate.trip,
             setup=room_mate.setup,
             use_setup=room_mate.use_setup,
+            backup=room_mate.save_backup,
+            look_backup=room_mate.look_backup,
+            use_backup=room_mate.use_backup,
         )
     )
     async_dispatcher_send(hass, SIGNAL)  # kort, der allerede er åbne, får husene nu

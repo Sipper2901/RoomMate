@@ -70,5 +70,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "phone": {
+      "title": "RoomMate kan ikke sende til {phone}",
+      "description": "Telefonen \"{phone}\" er valgt i RoomMate, men den findes ikke i Home Assistant mere, så dens beskeder bliver ikke sendt. Åbn appen Home Assistant på telefonen, eller vælg en anden telefon i RoomMates indstillinger."
+    }
   }
 }

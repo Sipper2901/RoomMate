@@ -17,3 +17,4 @@ CONF_SKETCHFAB_KEY = "sketchfab_key"
 CONF_POLYPIZZA_KEY = "polypizza_key"
 CONF_BBR_KEY = "bbr_key"
 CONF_ADDRESS_TOKEN = "address_token"
+BACKUP = 1  # udgaven af indholdet i en backup

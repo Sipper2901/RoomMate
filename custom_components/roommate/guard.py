@@ -29,7 +29,9 @@ CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 SHUT = "ROOMMATE_GOOD_NIGHT"
 DEFAULTS: dict[str, Any] = {
     "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
+    "damp": 70,  # procent fugt i et rum. 0 = sig ikke til
 }  # fmt: skip
+DAMP = (0, 60, 65, 70, 75, 80)  # de grænser, man kan vælge
 GONE = 5  # minutter, huset skal være tomt, så en tur til postkassen ikke tæller
 SAY = {
     "danger": ("Advarsel: {x}", "Warning: {x}"),
@@ -38,6 +40,13 @@ SAY = {
     "cold": ("{x} står åben", "{x} is open"),
     "thaw": ("{x} er for varm", "{x} is too warm"),
     "window": ("Varmen er tændt med åbent vindue · {x}", "Heating is on with a window open · {x}"),
+    "damp": ("Det er for fugtigt: {x}", "It's too humid: {x}"),
+    "damp_text": (
+        "{v} % fugt, og over {limit} % i {h} timer. Luft ud, og hold rummet varmt, så der ikke "
+        "kommer skimmel.",
+        "{v}% humidity, and above {limit}% for {h} hours. Air the room and keep it warm, so "
+        "mould doesn't form.",
+    ),
     "minutes": ("I {n} minutter", "For {n} minutes"),
     "empty": ("Alle er gået", "Everyone has left"),
     "night": ("Klar til natten?", "Ready for the night?"),
@@ -60,7 +69,7 @@ def clean(data: Any) -> dict[str, Any]:
     """Kun det, der kan bruges, bliver gemt."""
     data = data if isinstance(data, dict) else {}
     phones = data.get("phones")
-    night = data.get("night")
+    night, damp = data.get("night"), data.get("damp", DEFAULTS["damp"])
     return {
         "phones": [p for p in (phones if isinstance(phones, list) else []) if PHONE.match(str(p))][
             :10
@@ -70,6 +79,7 @@ def clean(data: Any) -> dict[str, Any]:
         "odd": bool(data.get("odd", True)),
         "empty": bool(data.get("empty", True)),
         "night": night if isinstance(night, str) and CLOCK.match(night) else "",
+        "damp": int(damp) if damp in DAMP else DEFAULTS["damp"],
     }
 
 
@@ -179,7 +189,7 @@ class Guard:
         self._look(now)
         if not self.settings["phones"]:
             return
-        if self.settings["odd"]:
+        if self.settings["odd"] or self.settings["damp"]:
             self._check_odd(now)
         if self.settings["empty"]:
             self._check_empty(now)
@@ -191,7 +201,7 @@ class Guard:
     @callback
     def _look(self, now: datetime) -> None:
         """Hvad er anderledes nu, og hvornår begyndte det?"""
-        self._odd = self.house.odd()
+        self._odd = self.house.odd(self.settings["damp"], self._odd)
         self._since = {k: self._since.get(k, now) for k in self._odd}
 
     def odd(self) -> list[str]:
@@ -206,12 +216,18 @@ class Guard:
     def _check_odd(self, now: datetime) -> None:
         late = self.odd()
         for key in late:
-            if key in self._said:
+            if key in self._said or (self._odd[key][0] != "damp" and not self.settings["odd"]):
                 continue
             self._said.add(key)
             kind, name, _ = self._odd[key]
-            text = self.say("minutes", n=round(self._minutes(key, now)))
-            self._send(self.say(kind, x=name), text, f"odd-{key}")
+            minutes = self._minutes(key, now)
+            if kind == "damp":  # det haster ikke, så den må vente til i morgen
+                value = round(self.house.humidity(key) or 0)
+                limit, hours = self.settings["damp"], round(minutes / 60)
+                text = self.say("damp_text", v=value, limit=limit, h=hours)
+                self._send(self.say(kind, x=name), text, f"odd-{key}", level="normal")
+                continue
+            self._send(self.say(kind, x=name), self.say("minutes", n=round(minutes)), f"odd-{key}")
         for key in self._said - set(self._odd):
             state = self.hass.states.get(key)
             if state is not None and state.state in ("unavailable", "unknown"):
@@ -276,8 +292,9 @@ class Guard:
         rows = []
         for key in self.odd():
             kind, name, _ = self._odd[key]
-            row = {"id": f"odd-{key}", "icon": "⚠️", "text": self.say(kind, x=name)}
-            rows.append({**row, "level": "now", "url": "/roommate", "entities": [key]})
+            icon, level = ("💧", "today") if kind == "damp" else ("⚠️", "now")
+            row = {"id": f"odd-{key}", "icon": icon, "text": self.say(kind, x=name)}
+            rows.append({**row, "level": level, "url": "/roommate", "entities": [key]})
         return rows
 
     def for_night(self) -> list[dict[str, str]]:
@@ -324,21 +341,28 @@ class Guard:
 
     @callback
     def _send(
-        self, title: str, message: str, tag: str, extra: dict[str, Any] | None = None
+        self,
+        title: str,
+        message: str,
+        tag: str,
+        extra: dict[str, Any] | None = None,
+        level: str = "now",
     ) -> None:
         link = {"url": "/roommate", "clickAction": "/roommate"}
         data = {"tag": f"roommate-{tag}", "group": "roommate", **link, **(extra or {})}
-        self._post({"title": title[:1].upper() + title[1:], "message": message, "data": data})
+        self._post(
+            {"title": title[:1].upper() + title[1:], "message": message, "data": data}, level
+        )
 
     @callback
-    def _post(self, data: dict[str, Any]) -> None:
+    def _post(self, data: dict[str, Any], level: str = "now") -> None:
         for phone in self.settings["phones"]:
             if self.hass.services.has_service("notify", phone):
-                self.hass.async_create_task(self._call(phone, data), eager_start=False)
+                self.hass.async_create_task(self._call(phone, data, level), eager_start=False)
 
-    async def _call(self, phone: str, data: dict[str, Any]) -> None:
+    async def _call(self, phone: str, data: dict[str, Any], level: str) -> None:
         try:
-            await post.send(self.hass, phone, data, "now")
+            await post.send(self.hass, phone, data, level)
         except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.warning("Beskeden til %s kunne ikke sendes: %s", phone, err)
 
