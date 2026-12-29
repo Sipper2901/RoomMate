@@ -31,6 +31,12 @@
 
 👆 **Styring med ét tryk.** Tryk på en lampe for at tænde eller slukke. Hold på et rum for at tage alt lyset i det. Tryk på et rum for at zoome ind og se alle dets enheder.
 
+❄️ **Noget er anderledes.** Få besked, når køleskabet eller fryseren står åben, når fryseren er for varm, eller når varmen er tændt med åbent vindue.
+
+🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.
+
+📄 **Forsikringsliste.** Alt af værdi rum for rum med pris, serienummer og billeder fra [FixMate](https://github.com/Sipper2901/FixMate). Print listen, eller hent den til et regneark.
+
 🪟 **Døre og vinduer, der åbner.** Har en dør eller et vindue en sensor, svinger det op i huset, når det er åbent. Mangler sensoren, så tryk på *Rediger* og derefter på døren, og vælg den.
 
 🌡️ **Overblik.** Åbne døre og vinduer vises på huset, og termometeret farver rummene efter temperatur.
@@ -94,6 +100,17 @@
 🎨 **Dit eget udseende.** Vælg farve, stil og lys eller mørk under **⋯**.
 
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
+
+## ✨ Alle Mate-apps under ét
+
+Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
+
+- ☀️ **I dag.** Det vigtigste fra alle apps ét sted. Om aftenen viser den også, hvad der er åbent eller tændt, før I går i seng.
+- 📷 **Scan hvad som helst.** Tag et billede af en kvittering, en flaske, en rulle filament, en pakkebesked eller et typeskilt, så åbner den rigtige app med felterne udfyldt. Det kræver en AI, der kan se billeder. Billedet sendes kun til den, du har valgt i Home Assistant.
+- 🎉 **Gæster** og 🧳 **Vi rejser.** Ét tryk gør alle apps klar til gæsterne eller sætter hjemmet på pause, til I er hjemme igen.
+- 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
+- 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
+- 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 
 ## Sammen med de andre Mate-apps
 
@@ -186,7 +203,7 @@ Slå **Feriehjem** til under **⋯**, eller brug kontakten *RoomMate Feriehjem* 
 
 ## Beskeder på telefonen
 
-Vælg **⋯ → Beskeder på telefonen**, og sæt kryds ved de telefoner, der skal have besked. Tryk **Send en prøve** for at se, at det virker. Hvor længe noget må stå åbent, sættes under **blyanten → Mere**. Godnat-tjekket sendes kun, når nogen er hjemme, og der er noget at gøre. Knappen *Sluk og lås* i beskeden slukker lys og TV og låser dørene.
+Vælg **⋯ → Beskeder på telefonen**, og sæt kryds ved de telefoner, der skal have besked. Tryk **Send en prøve** for at se, at det virker. Hvor længe noget må stå åbent, sættes under **blyanten → Mere**. Godnat-tjekket sendes kun, når nogen er hjemme, og der er noget at gøre. *Noget er anderledes* og *Når den sidste går* er slået til fra starten og kan slås fra samme sted. Knappen *Sluk og lås* i beskeden slukker lys og TV og låser dørene.
 
 ## Handlinger
 
