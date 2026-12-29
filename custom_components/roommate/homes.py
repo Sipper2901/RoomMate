@@ -79,7 +79,7 @@ class Homes:
         try:
             for what in ("homes", "trash"):
                 rows = [_from_backup(row, rev) for row in data[what]]
-                if len(rows) > MAX_HOMES or len({r["id"] for r in rows}) != len(rows):
+                if len(rows) > 5 * MAX_HOMES or len({r["id"] for r in rows}) != len(rows):
                     raise PlanError("too many homes")
                 setattr(out, what, rows)
         except (AttributeError, KeyError, TypeError) as err:
