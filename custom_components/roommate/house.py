@@ -251,6 +251,19 @@ class House:
         state = self.hass.states.get(entity_id)
         return str(state.name) if state else entity_id
 
+    def find_all(self) -> list[dict[str, Any]]:
+        """Ting, der er lagt på plads i huset, rum og det, der er tegnet ind, til søgningen."""
+        rows = []
+        for home in self.homes():
+            plan = home["plan"]
+            rooms = {r["id"]: r["name"] for f in plan["floors"] for r in f["rooms"]}
+            rows += [{"icon": "🏠", "text": name, "note": home["name"]} for name in rooms.values()]
+            for thing in plan.get("things", []):
+                place = (rooms.get(thing.get("room")), thing.get("spot"), thing.get("note"))
+                note = ", ".join(p for p in place if p)
+                rows.append({"icon": "📍", "text": thing["name"], "note": note})
+        return [{**row, "url": "/roommate"} for row in rows if row["text"]]
+
     def find(self, text: str) -> tuple[str, str, str] | None:
         """Hvor ligger en ting? Giver navn, sted og rum."""
         wanted = " ".join(text.lower().split())
