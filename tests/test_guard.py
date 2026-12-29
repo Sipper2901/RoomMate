@@ -129,6 +129,28 @@ async def test_danger_goes_to_the_phone_at_once(hass, home):
     assert len(sent) == 3
 
 
+async def test_a_sensor_taken_off_the_drawing_is_quiet(hass, home):
+    sent = async_mock_service(hass, "notify", "mobile_app_min")
+    guard, smoke = home.runtime_data.guard, STATES["binary_sensor.roeg"][1]
+    await guard.change({"phones": ["mobile_app_min"]})
+    assert guard._watched == {"binary_sensor.roeg"}
+
+    # Væk et øjeblik, fx mens dens integration starter forfra: den følges stadig
+    hass.states.async_remove("binary_sensor.roeg")
+    guard.watch()
+    hass.states.async_set("binary_sensor.roeg", "on", smoke)
+    await hass.async_block_till_done()
+    assert len(sent) == 1
+
+    new = plan()
+    new["floors"][0]["items"] = [i for i in new["floors"][0]["items"] if i["id"] != "i5"]
+    assert (await _call(home.ws, 3, "save", home="main", plan=new))[0]["success"]
+    assert guard._watched == set()
+    hass.states.async_set("binary_sensor.roeg", "off", smoke)
+    await hass.async_block_till_done()
+    assert len(sent) == 1
+
+
 async def test_a_door_left_open_is_told_once(hass, home, freezer: FrozenDateTimeFactory):
     guard = home.runtime_data.guard
     sent = async_mock_service(hass, "notify", "mobile_app_min")

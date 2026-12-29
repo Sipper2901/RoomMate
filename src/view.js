@@ -419,7 +419,7 @@ class RoomMateView extends HTMLElement {
     const t = this.t, d = this.dialog(`<h2>${t("import")}</h2><p>${t("import_types")}.</p><p>${t("import_no")}</p><div class="acts"><button class="btn p" data-y>${icon("file")}${t("pick_file")}</button><button class="btn" data-n>${t("cancel")}</button></div><input type="file" accept=".json,application/json,image/*,.heic,.heif,.pdf" hidden>`), i = d.querySelector("input");
     d.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if ("y" in b.dataset) i.click(); else d.remove(); };
     i.onchange = async () => {
-      const f = i.files[0]; if (!f) return; if (/json/i.test(f.type + f.name)) { let p; try { p = await readPlan(f); } catch { return this.toast(t("bad_file")); } d.remove(); return this.importDialog(p); }
+      const f = i.files[0]; if (!f) return; i.value = ""; if (/json/i.test(f.type + f.name)) { let p; try { p = await readPlan(f); } catch { return this.toast(t("bad_file")); } d.remove(); return this.importDialog(p); }
       if (/pdf/i.test(f.type + f.name)) return this.toast(t("no_pdf")); if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp|svg|hei[cf]|avif)$/i.test(f.name)) return this.toast(t("bad_type")); d.remove(); this.edit(f);
     };
   }

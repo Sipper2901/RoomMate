@@ -55,6 +55,11 @@ class House:
     @callback
     def places(self) -> dict[str, str]:
         """Alle enheder i husene og det rum, de er i."""
+        return {e: room for e, room in self.drawn().items() if self._shown(e)}
+
+    @callback
+    def drawn(self) -> dict[str, str]:
+        """Som places, men også dem, der er væk lige nu."""
         found: dict[str, str] = {}
         for floor in self.floors():
             for room in floor["rooms"]:
@@ -65,7 +70,7 @@ class House:
                 if entity_id := thing.get("entity"):
                     room = next((r for r in floor["rooms"] if _inside(r, thing)), None)
                     found.setdefault(entity_id, room["name"] if room else "")
-        return {e: room for e, room in found.items() if self._shown(e)}
+        return found
 
     @callback
     def lights(self, kinds: tuple[str, ...] | None = None) -> list[str]:

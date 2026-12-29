@@ -66,7 +66,9 @@ class Panel extends Base {
 }
 // Home Assistant udskifter browserens liste over elementer, mens siden starter. Registreres kortet før det,
 // forsvinder det igen ("Custom element doesn't exist"). Derfor ventes der, til Home Assistant selv er klar.
-const register = () => { for (const [n, c] of [["roommate-card", Card], ["roommate-panel", Panel]]) if (!customElements.get(n)) customElements.define(n, c); };
+const register = () => { for (const [n, c] of [["roommate-card", Card], ["roommate-panel", Panel]]) if (!customElements.get(n)) customElements.define(n, c); setTimeout(hub, 500); };
+// Kortet "Mate: Hjemmet" er fælles. Har ingen af de andre apps meldt det til, gør RoomMate det
+const hub = () => { if (!customElements.get("mates-card")) import(new URL("./roommate-hub.js" + VER, import.meta.url).href).catch(() => {}); };
 const ready = (left) => { if (customElements.get("home-assistant") || left <= 0) register(); else setTimeout(ready, 40, left - 1); };
 ready(500);
 window.customCards = window.customCards || [];

@@ -138,9 +138,10 @@ class Guard:
             state = self.hass.states.get(entity_id)
             if state.domain == "binary_sensor" and state.attributes.get("device_class") in DANGER:
                 wanted.add(entity_id)
-        # En føler, der er væk et øjeblik, skal stadig følges, når den kommer igen
+        # En føler, der er væk et øjeblik, skal stadig følges, når den kommer igen. Men er den
+        # fjernet fra tegningen, skal den ikke
         if on:
-            wanted |= {e for e in self._watched if self.hass.states.get(e) is not None}
+            wanted |= self._watched & self.house.drawn().keys()
         if wanted == self._watched:
             return
         if self._unwatch:
