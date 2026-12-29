@@ -237,6 +237,7 @@ Tap **⋯** at the top right. Here you can switch homes, start over, import a pl
 
 ## Good to know
 
+- **Diagnostics:** if something is wrong, open *Settings → Devices & services → RoomMate → ⋮ → Download diagnostics*. The file shows how the app is set up, but no names, addresses, notes or codes.
 - Only administrators can change the home. Everyone at home can view it and control devices.
 - The plan is kept in your Home Assistant and is part of your backups. RoomMate sends nothing out of your home unless you search or use an online AI. When you search for 3D models, your search words go to the libraries above, and your phone loads small pictures from them. When you search under *Get the home's size and direction*, the address is sent to the Danish [address service](https://adressevaelger.dk), the coordinates to an Overpass server (overpass.private.coffee) with data from [OpenStreetMap](https://www.openstreetmap.org/copyright), and with your own key the address id to [Datafordeleren](https://datafordeler.dk). The address isn't saved.
 - The warnings and messages do not replace a real smoke alarm. They need Home Assistant, the network and the phone to work.
