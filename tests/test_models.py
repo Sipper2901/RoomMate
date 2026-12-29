@@ -5,10 +5,13 @@ import struct
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_guard import plan
 from test_integration import _call, _open, _setup
 
 from custom_components.roommate import library
+from custom_components.roommate.homes import Homes
 from custom_components.roommate.library import ModelError
+from custom_components.roommate.models import clean_items
 from custom_components.roommate.plan import PlanError, check_plan
 
 DOC = {
@@ -184,3 +187,57 @@ async def test_upload(
     head = {"Authorization": f"Bearer {hass_read_only_access_token}"}
     assert (await other.post("/api/roommate/upload", data=GLB, headers=head)).status == 403
     assert (await other.get(f"/api/roommate/model/{model['id']}", headers=head)).status == 200
+
+
+async def test_med_i_den_samlede_backup(hass, tmp_path) -> None:
+    entry = await _setup(hass)
+    mate, menu = entry.runtime_data, hass.data["mates_hub"]
+    mate.models.folder = tmp_path / "models"
+    stol = (await mate.models.upload("Stol", GLB))["id"]
+    home = mate.homes.homes[0]
+    mate.homes.save(home["id"], plan())
+    home["sidebar"] = True
+    await mate.guard.change({"phones": ["mobile_app_a"], "damp": 65})
+    await mate.changed()
+    drawn = home["plan"]
+    assert (await menu.backup())["apps"] == ["RoomMate"]
+    path = menu.made[0]
+
+    mate.homes.reset()
+    rev = mate.homes.homes[0].get("rev", 0)
+    await mate.models.delete(stol)
+    lampe = await mate.models.upload("Lampe", GLB + b"\0")
+    await mate.guard.change({})
+    seen = await menu.look(path)
+    assert "1 3D" in seen["apps"][0]["text"]
+    assert len(await menu.restore(["roommate"], False)) == 1
+    now = mate.homes.homes[0]
+    assert now["plan"] == drawn and now["sidebar"] and now["rev"] > rev
+    assert f"roommate-{now['id']}" in mate._panels
+    assert mate.guard.settings["damp"] == 65
+    assert list(mate.models.items) == [stol] and mate.models.path(stol).read_bytes() == GLB
+    assert not mate.models.path(lampe["id"]).exists()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None,
+        [],
+        {"homes": 5, "trash": []},
+        {"homes": [5], "trash": []},
+        {"homes": [{"id": "../x", "name": "a", "plan": {"v": 1, "floors": []}}], "trash": []},
+        {"homes": [{"id": "a", "name": "a", "plan": {}}], "trash": []},
+        {"homes": [{"id": "a", "name": "a", "plan": {"v": 1, "floors": []}}] * 2, "trash": []},
+    ],
+)
+def test_husene_i_en_backup_bliver_tjekket(bad) -> None:
+    with pytest.raises(PlanError):
+        Homes.from_backup(bad, 1)
+
+
+def test_modellerne_i_en_backup_bliver_tjekket() -> None:
+    row = {"name": "Stol", "url": "javascript:alert(1)", "thumb": "http://x", "size": 5, "x": [1]}
+    raw = {"up-abc": row, "../../x": row, "ph-stol": 5}
+    assert clean_items(raw) == {"up-abc": {"name": "Stol", "url": "", "thumb": "", "size": 5}}
+    assert clean_items([1]) == {}

@@ -5,7 +5,10 @@ from datetime import timedelta
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
     async_fire_time_changed,
     async_mock_service,
 )
@@ -13,6 +16,7 @@ from test_guard import STATES, plan
 from test_integration import _call, _open, _setup
 
 from custom_components.roommate import address, mates
+from custom_components.roommate.guard import clean
 from custom_components.roommate.plan import PlanError, check_plan
 
 
@@ -66,6 +70,84 @@ async def test_noget_er_anderledes(hass, hass_ws_client, freezer) -> None:
     await later(hass, freezer, 1)
     assert [c.data["message"] for c in sent[3:]] == ["clear_notification"] * 3
     assert not mate.guard.for_today()
+
+
+async def test_for_fugtigt(hass, hass_ws_client, freezer) -> None:
+    hass.config.language = "da"
+    names = ("fugt", "fugt_to", "ude_fugt", "frys_fugt")
+    mate, _, _ = await ready(hass, hass_ws_client, [(f"sensor.{n}", "sensor") for n in names])
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+    wet = {"device_class": "humidity", "unit_of_measurement": "%"}
+
+    def air(value, other="50"):
+        hass.states.async_set("sensor.fugt", value, wet)
+        hass.states.async_set("sensor.fugt_to", other, wet)
+        for name in names[2:]:  # ude og i fryseren må det gerne være fugtigt
+            hass.states.async_set(f"sensor.{name}", "95", wet)
+
+    air("90")
+    await mate.guard.change({"phones": ["mobile_app_a"], "open": False, "odd": False})
+    await later(hass, freezer, 120)
+    air("50")  # et bad, der er luftet ud igen
+    await later(hass, freezer, 2)
+    air("76", "72")
+    await later(hass, freezer, 178)
+    assert not sent
+    air("71", "90")  # en anden føler er højere nu, men det er stadig det samme rum
+    await later(hass, freezer, 3)
+    assert [c.data["title"] for c in sent] == ["Det er for fugtigt: Stue"]
+    assert sent[0].data["message"].startswith("71 % fugt, og over 70 % i 3 timer.")
+    assert [(r["level"], r["entities"]) for r in mate.guard.for_today()] == [
+        ("today", ["sensor.fugt"])
+    ]
+    air("68")  # lige under grænsen er det ikke ovre endnu
+    await later(hass, freezer, 1)
+    air("unavailable")  # og en føler, der er væk, siger heller ikke, at det er ovre
+    await later(hass, freezer, 1)
+    assert len(sent) == 1
+    air("66")
+    await later(hass, freezer, 1)
+    assert sent[1].data["message"] == "clear_notification" and not mate.guard.for_today()
+    for value in ("nan", "inf", "-5", "101", "vrøvl", ""):
+        air(value)
+        assert mate.house.humidity("sensor.fugt") is None
+    air("99")
+    await mate.guard.change({"phones": ["mobile_app_a"], "open": False, "damp": 0})
+    await later(hass, freezer, 200)
+    assert len(sent) == 2 and not mate.guard.for_today()
+
+
+async def test_foelere_i_rummets_omraade_taeller_med(hass, hass_ws_client) -> None:
+    mate, _, _ = await ready(hass, hass_ws_client, [])
+    entry = MockConfigEntry(domain="test")
+    entry.add_to_hass(hass)
+    entities, devices = er.async_get(hass), dr.async_get(hass)
+    area = ar.async_get(hass).async_create("Bad").id
+    device = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("t", "1")})
+    devices.async_update_device(device.id, area_id=area)
+    own = entities.async_get_or_create("sensor", "t", "1", suggested_object_id="egen")
+    entities.async_update_entity(own.entity_id, area_id=area)
+    entities.async_get_or_create(
+        "sensor", "t", "2", suggested_object_id="fugt", device_id=device.id
+    )
+    moved = entities.async_get_or_create(
+        "sensor", "t", "3", suggested_object_id="flyttet", device_id=device.id
+    )
+    other = ar.async_get(hass).async_create("Kælder").id
+    entities.async_update_entity(moved.entity_id, name="Flyttet", area_id=other)
+    assert mate.house.in_area(area) == {"sensor.egen", "sensor.fugt"}
+    hass.states.async_set("sensor.fugt", "88", {"device_class": "humidity"})
+    room = next(iter(mate.house.floors()))["rooms"][0]
+    room["area"] = area
+    assert mate.house.odd(70)["sensor.fugt"][:2] == ("damp", room["name"])
+    room["hide"] = ["sensor.fugt"]
+    assert mate.house.odd(70) == {}
+
+
+def test_graensen_for_fugt() -> None:
+    assert [clean({"damp": d})["damp"] for d in (0, 65, 70.0, 66, "65", None, [65])] == [
+        0, 65, 70, 70, 70, 70, 70
+    ]  # fmt: skip
 
 
 async def test_alle_er_gaaet(hass, hass_ws_client, freezer) -> None:

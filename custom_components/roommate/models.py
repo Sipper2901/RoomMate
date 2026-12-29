@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
-from . import library
+from . import copies, library
 from .const import CONF_POLYPIZZA_KEY, CONF_SKETCHFAB_KEY, DOMAIN, MODELS_KEY
 from .library import MAX_BYTES, MODEL_ID, ModelError
 
@@ -228,6 +228,50 @@ class Models:
         await self.hass.async_add_executor_job(lambda: path.unlink(missing_ok=True))
         self.items.pop(model_id, None)
         await self._store.async_save({"models": self.items})
+
+    # --- backup ---------------------------------------------------------------------------
+
+    def files(self) -> dict[str, Path]:
+        return {f"{model_id}.glb": self.path(model_id) for model_id in self.items}
+
+    async def use_backup(self, path: Path, raw: Any) -> None:
+        """Læg modellerne fra en backup på plads. En, der mangler eller ikke dur, springes over."""
+        new = clean_items(raw)
+        wanted = {f"{model_id}.glb": self.path(model_id) for model_id in new}
+        async with self._fetching:
+            await copies.unpack(self.hass, path, wanted, MAX_BYTES, _good)
+            gone = [self.path(model_id) for model_id in self.items.keys() - new.keys()]
+
+            def tidy() -> set[str]:
+                for file in gone:
+                    file.unlink(missing_ok=True)
+                return {name for name, file in wanted.items() if file.is_file()}
+
+            here = await self.hass.async_add_executor_job(tidy)
+            self.items = {k: v for k, v in new.items() if f"{k}.glb" in here}
+            await self._store.async_save({"models": self.items})
+
+
+def _good(data: bytes) -> bool:
+    try:
+        library.check_glb(data)
+    except ModelError:
+        return False
+    return True
+
+
+def clean_items(raw: Any) -> dict[str, dict[str, Any]]:
+    """Kun det om hver model, der bliver vist, og kun rigtige adresser."""
+    out: dict[str, dict[str, Any]] = {}
+    for model_id, info in raw.items() if isinstance(raw, dict) else ():
+        if not MODEL_ID.match(str(model_id)) or not isinstance(info, dict):
+            continue
+        texts = {k: str(v)[:4000] for k, v in info.items() if isinstance(v, str)}
+        links = {k: library.secure(texts.get(k)) for k in ("url", "thumb") if k in texts}
+        out[str(model_id)] = {**texts, **links}
+        if isinstance(size := info.get("size"), int):
+            out[str(model_id)]["size"] = size
+    return out
 
 
 def current(hass: HomeAssistant) -> Models | None:

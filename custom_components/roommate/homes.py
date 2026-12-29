@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import copy
+import re
 import secrets
 from typing import Any
 
 from .plan import EMPTY, PlanError, check_plan, without_photos
 
 MAX_HOMES = 20
+HOME_ID = re.compile(r"[a-z0-9]{1,32}")
 
 
 def empty_plan() -> dict[str, Any]:
@@ -41,6 +43,17 @@ def clean_name(name: str) -> str:
     return name
 
 
+def _from_backup(row: dict[str, Any], rev: int) -> dict[str, Any]:
+    if not HOME_ID.fullmatch(row["id"]):  # den bliver en del af adressen i sidemenuen
+        raise PlanError("unknown home")
+    return {
+        **new_home(clean_name(row["name"]), check_plan(row["plan"]), row["id"]),
+        "sidebar": row.get("sidebar") is True,
+        "previous": check_plan(row["previous"]) if row.get("previous") else None,
+        "rev": rev,
+    }
+
+
 class ConflictError(PlanError):
     """Huset er ændret af en anden, siden det blev åbnet."""
 
@@ -56,6 +69,23 @@ class Homes:
 
     def as_dict(self) -> dict[str, Any]:
         return {"homes": self.homes, "trash": self.trash}
+
+    @classmethod
+    def from_backup(cls, data: Any, rev: int) -> Homes:
+        """Husene fra en fil, man selv har valgt. Alt bliver tjekket, som var det tegnet nu.
+
+        rev er højere end de nuværende, så en åben skærm ikke gemmer en gammel tegning ovenpå."""
+        out = cls(None)
+        try:
+            for what in ("homes", "trash"):
+                rows = [_from_backup(row, rev) for row in data[what]]
+                if len(rows) > MAX_HOMES or len({r["id"] for r in rows}) != len(rows):
+                    raise PlanError("too many homes")
+                setattr(out, what, rows)
+        except (AttributeError, KeyError, TypeError) as err:
+            raise PlanError("not a RoomMate backup") from err
+        out._never_empty()
+        return out
 
     def public(self) -> dict[str, Any]:
         """Det, kortet får at vide."""
