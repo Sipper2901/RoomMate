@@ -113,7 +113,11 @@
 
 🎨 **Your own look.** Choose colour, style and light or dark under **⋯**.
 
+If a device is unavailable, you can see when Home Assistant recorded that state if known. Tap the name for details.
+
 ## ✨ All Mate apps in one
+
+Open **✨ → Customize home** to choose favorites, large text, simple view, today’s schedule and monthly savings. These settings apply across updated Mate apps for your account in this browser. Simple view puts remaining shortcuts under **All tools**. Use **Reset layout** to return to defaults.
 
 Tap ✨ at the top. The menu is the same in all seven apps and only shows what your apps can use.
 

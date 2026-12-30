@@ -113,7 +113,11 @@
 
 🇩🇰 🇬🇧 **Dansk og engelsk.** RoomMate følger sproget i din Home Assistant.
 
+Ved en utilgængelig enhed kan du se, hvornår Home Assistant registrerede tilstanden, hvis tidspunktet kendes. Tryk på navnet for detaljer.
+
 ## ✨ Alle Mate-apps under ét
+
+Åbn **✨ → Tilpas forsiden**. Vælg favoritter, stor tekst, enkel visning, dagens plan og månedens besparelse. Valgene gælder alle opdaterede Mate-apps for din bruger i denne browser. Enkel visning gemmer de øvrige genveje under **Alle funktioner**. Brug **Nulstil visning** for at vende tilbage.
 
 Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
 
