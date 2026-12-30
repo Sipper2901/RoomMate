@@ -38,9 +38,6 @@
     "away_no_lights": {
       "message": "There are no lights in the home yet. Add them in RoomMate, or pick areas for the rooms."
     },
-    "away_no_history": {
-      "message": "There is not enough history yet. Vacation lights needs at least one day of lights turned on and off."
-    },
     "not_loaded": {
       "message": "RoomMate is not set up."
     }
@@ -75,6 +72,10 @@
     "phone": {
       "title": "RoomMate can't send to {phone}",
       "description": "The phone \"{phone}\" is chosen in RoomMate, but it no longer exists in Home Assistant, so its notifications aren't sent. Open the Home Assistant app on the phone, or choose another phone in RoomMate's settings."
+    },
+    "disk": {
+      "title": "RoomMate can't save",
+      "description": "The disk is full or can't be written to. What you change in the Mate apps now may be lost. Check storage in Settings → System → Storage."
     }
   }
 }

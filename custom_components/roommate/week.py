@@ -53,6 +53,26 @@ def fill(events: list[dict[str, Any]], now: datetime, oldest: datetime) -> list[
     return sorted(out, key=lambda e: e["t"])
 
 
+def typical(groups: dict[str, list[str]], dusk: int) -> list[dict[str, Any]]:
+    """En almindelig aften, når der ingen historik er: stuen fra mørket falder på, badeværelset et
+    øjeblik og soveværelset til sidst. Dagene er lidt forskellige, men ens hver uge."""
+    dusk = min(max(dusk, 15 * 3600 + 1800), 21 * 3600 + 1800)
+    rows = []
+    for day in range(7):
+        spans = [
+            *((e, dusk + 1500 * n, 81900 - 900 * n) for n, e in enumerate(groups["cosy"][:4])),
+            *((e, 80100, 80700) for e in groups["bath"][:1]),
+            *((e, 81300, 83400) for e in groups["bed"][:2]),
+        ]
+        for lamp, start, end in spans:
+            digest = hashlib.sha256(f"{lamp} {day}".encode()).digest()
+            on = day * DAY + start + int.from_bytes(digest[:2]) % 1200
+            off = day * DAY + end + int.from_bytes(digest[2:4]) % 1200
+            if off - on >= 300:
+                rows += [{"t": on, "on": True, "e": lamp}, {"t": off, "on": False, "e": lamp}]
+    return sorted(rows, key=lambda e: e["t"])
+
+
 def shift(event: dict[str, Any]) -> int:
     """Et fast ryk for hver lampe. Så bytter tænd og sluk aldrig plads."""
     digest = hashlib.sha256(event["e"].encode()).digest()

@@ -126,9 +126,9 @@ class RoomMate:
                 )
             except HomeAssistantError:
                 lines.append(
-                    "Feriehjem kunne ikke starte, for der er for lidt historik for lyset"
+                    "Feriehjem kunne ikke starte, for der er ingen lamper i huset"
                     if danish
-                    else "Holiday home couldn't start, there is too little light history"
+                    else "Holiday home couldn't start, there are no lights in the home"
                 )
         first = "Husk" if danish else "Remember"
         left = self.house.left()

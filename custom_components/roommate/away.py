@@ -10,11 +10,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 from . import week
 from .const import DOMAIN
-from .house import House
+from .house import COSY, House
 
 STEP = timedelta(seconds=30)
 
@@ -24,10 +25,11 @@ class Away:
 
     def __init__(self, hass: HomeAssistant, house: House) -> None:
         self.hass = hass
-        self.lights = house.lights
+        self.house = house
         self.on = False
         self.events: list[dict[str, Any]] = []
         self.lit: set[str] = set()
+        self.typical = False  # ingen historik, så det er en almindelig aften
         self.trip = False  # slået til af "Vi rejser", så det også skal slås fra igen
         self.changed: Callable[[], None] = lambda: None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.away")
@@ -38,7 +40,7 @@ class Away:
         data = await self._store.async_load() or {}
         self.events = data.get("events", [])
         self.lit = set(data.get("lit", []))
-        self.trip = bool(data.get("trip"))
+        self.trip, self.typical = bool(data.get("trip")), bool(data.get("typical"))
         if data.get("on"):
             self._start()
 
@@ -52,17 +54,20 @@ class Away:
         return {
             "status": status,
             "lights": len({e["e"] for e in self.events}),
+            "typical": self.on and self.typical,
             "next": week.upcoming(self.events, dt_util.now()) if self.on else None,
         }
 
     async def turn_on(self) -> None:
         if self.on:
             return
-        if not (lights := self.lights()):
+        if not (lights := self.house.lamps()):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_no_lights")
-        self.events = await self._read(lights)
-        if not self.events:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_no_history")
+        events = await self._read(lights)
+        if self.on:  # trykket to gange, mens historikken blev læst
+            return
+        self.typical = not events
+        self.events = events or self._evening(lights)
         self.lit = set()
         self._start()
         await self.save()
@@ -76,6 +81,16 @@ class Away:
             await self._call("turn_off", sorted(self.lit), {})
         self.lit = set()
         await self.save()
+
+    def _evening(self, lights: list[str]) -> list[dict[str, Any]]:
+        """Uden historik: jeres egne lamper en helt almindelig aften."""
+        sunset = get_astral_event_date(self.hass, "sunset", dt_util.now().date())
+        dusk = week.second(dt_util.as_local(sunset)) % week.DAY if sunset else 16 * 3600
+        groups = {"cosy": COSY, "bath": ("bath",), "bed": ("bed",)}
+        found = {name: self.house.lamps(kinds) for name, kinds in groups.items()}
+        if not any(found.values()):
+            found["cosy"] = lights[:3]
+        return week.typical(found, dusk)
 
     async def _read(self, lights: list[str]) -> list[dict[str, Any]]:
         if "recorder" not in self.hass.config.components:
@@ -140,12 +155,22 @@ class Away:
         self.changed()
 
     async def _call(self, service: str, lights: list[str], data: dict[str, Any]) -> None:
-        await self.hass.services.async_call(
-            "light", service, {"entity_id": lights, **data}, blocking=False
-        )
+        by: dict[str, list[str]] = {}
+        for entity_id in lights:
+            by.setdefault(entity_id.split(".")[0], []).append(entity_id)
+        for domain, found in by.items():
+            await self.hass.services.async_call(
+                domain, service, {"entity_id": found, **data}, blocking=False
+            )
 
     async def save(self) -> None:
         await self._store.async_save(
-            {"on": self.on, "events": self.events, "lit": sorted(self.lit), "trip": self.trip}
+            {
+                "on": self.on,
+                "events": self.events,
+                "lit": sorted(self.lit),
+                "trip": self.trip,
+                "typical": self.typical,
+            }
         )
         self.changed()

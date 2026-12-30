@@ -66,6 +66,44 @@ def test_on_and_off_never_swap():
     assert week.due([on, off], day - timedelta(minutes=59), day)[-1:] in ([], [off])
 
 
+def test_an_ordinary_evening():
+    groups = {"cosy": ["light.a", "switch.b", "light.c"], "bath": ["light.d"], "bed": ["light.e"]}
+    for dusk in (0, 16 * 3600, 23 * 3600):  # også hvor solen går ned midt om natten
+        events = week.typical(groups, dusk)
+        assert {e["e"] for e in events} >= {"light.a", "switch.b", "light.d", "light.e"}
+        for lamp in {e["e"] for e in events}:
+            mine = [e for e in events if e["e"] == lamp]
+            assert [e["on"] for e in mine] == [True, False] * (len(mine) // 2)
+            assert all(15 * 3600 < e["t"] % week.DAY < week.DAY - week.SHIFT for e in mine)
+    assert week.typical({"cosy": [], "bath": [], "bed": []}, 0) == []
+
+
+async def test_lamps_on_a_plug_are_played_too(hass, freezer):
+    freezer.move_to("2026-12-23 18:00:00+00:00")
+    entry = await _setup(hass)
+    mate = entry.runtime_data
+    for key in ("light.stue", "switch.lampe"):
+        hass.states.async_set(key, "off")
+    items = [
+        {"id": str(n), "kind": "lamp", "x": 1, "y": 1, "entity": key}
+        for n, key in enumerate(("light.stue", "switch.lampe", "switch.borte"))
+    ]
+    room = {"id": "r", "name": "Stue", "kind": "living", "x": 0, "y": 0, "w": 3, "d": 3}
+    floor = {"id": "f", "name": "1", "rooms": [room], "openings": [], "items": items}
+    mate.homes.homes[0]["plan"] = {"v": 1, "floors": [floor]}
+    assert mate.house.lamps(("living",)) == ["light.stue", "switch.lampe"]
+    assert mate.house.lamps(("bed",)) == []
+    await mate.away.turn_on()
+    assert {e["e"] for e in mate.away.events} == {"light.stue", "switch.lampe"}
+    light = async_mock_service(hass, "light", "turn_off")
+    plug = async_mock_service(hass, "switch", "turn_off")
+    mate.away.lit = {"light.stue", "switch.lampe"}
+    await mate.away.turn_off()
+    await hass.async_block_till_done()
+    assert light[0].data["entity_id"] == ["light.stue"]
+    assert plug[0].data["entity_id"] == ["switch.lampe"]
+
+
 async def test_reads_real_history(recorder_mock, hass, freezer):
     entry = await _setup(hass)
     away = entry.runtime_data.away
@@ -102,8 +140,10 @@ async def test_switch(hass, freezer):
     lamp = {"id": "i", "kind": "lamp", "x": 1, "y": 1, "entity": "light.stue"}
     floor = {"id": "f", "name": "1", "rooms": [], "openings": [], "items": [lamp]}
     room_mate.homes.homes[0]["plan"] = {"v": 1, "floors": [floor]}
-    with pytest.raises(HomeAssistantError):  # ingen historik
-        await press("turn_on")
+    await press("turn_on")  # ingen historik, så det bliver en almindelig aften
+    assert hass.states.get(switch).attributes["typical"]
+    assert hass.states.get(switch).attributes["next"]
+    await press("turn_off")
 
     now = dt_util.now()
     event = {"t": week.second(now) + 600, "on": True, "b": 90, "e": "light.stue"}

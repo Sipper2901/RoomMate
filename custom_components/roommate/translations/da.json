@@ -38,9 +38,6 @@
     "away_no_lights": {
       "message": "Der er ingen lamper i huset endnu. Sæt dem ind i RoomMate, eller vælg områder til rummene."
     },
-    "away_no_history": {
-      "message": "Der er ikke nok historik endnu. Feriehjem skal bruge mindst et døgn med lys, der er tændt og slukket."
-    },
     "not_loaded": {
       "message": "RoomMate er ikke sat op."
     }
@@ -75,6 +72,10 @@
     "phone": {
       "title": "RoomMate kan ikke sende til {phone}",
       "description": "Telefonen \"{phone}\" er valgt i RoomMate, men den findes ikke i Home Assistant mere, så dens beskeder bliver ikke sendt. Åbn appen Home Assistant på telefonen, eller vælg en anden telefon i RoomMates indstillinger."
+    },
+    "disk": {
+      "title": "RoomMate kan ikke gemme",
+      "description": "Disken er fuld, eller der kan ikke skrives på den. Det, du ændrer i Mate-apps'ene nu, kan gå tabt. Se efter lageret under Indstillinger → System → Lager."
     }
   }
 }

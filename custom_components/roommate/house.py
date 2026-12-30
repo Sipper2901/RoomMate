@@ -120,14 +120,25 @@ class House:
         return sorted(out)
 
     @callback
-    def lamp_plugs(self) -> set[str]:
+    def lamp_plugs(self, kinds: tuple[str, ...] | None = None) -> set[str]:
         """Stikkontakter, der er sat ind på tegningen som en lampe."""
         return {
             i["entity"]
             for floor in self.floors()
             for i in floor["items"]
-            if i.get("kind") in LAMPS and str(i.get("entity", "")).startswith("switch.")
+            if i.get("kind") in LAMPS
+            and str(i.get("entity", "")).startswith("switch.")
+            and (
+                kinds is None
+                or any(_inside(r, i) for r in floor["rooms"] if r.get("kind") in kinds)
+            )
         }
+
+    @callback
+    def lamps(self, kinds: tuple[str, ...] | None = None) -> list[str]:
+        """Lamperne og de stikkontakter, der tænder en lampe."""
+        plugs = {e for e in self.lamp_plugs(kinds) if self.hass.states.get(e)}
+        return sorted({*self.lights(kinds), *plugs})
 
     @callback
     def left(self) -> dict[str, list[str]]:
