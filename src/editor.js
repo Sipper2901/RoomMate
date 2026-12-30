@@ -86,7 +86,10 @@ export class Editor {
   }
   head() {
     const h = this.el.querySelector(".hd"), t = this.t;
-    h.innerHTML = `<button class="ib" data-a="close" aria-label="${t("cancel")}">${icon("close")}</button><div class="scroll">${this.plan.floors.map((f, i) => `<button class="tab" data-f="${i}" aria-pressed="${i === this.fi}">${esc(f.name)}</button>`).join("")}<button class="ib" data-a="addf" aria-label="${t("floor")}">${icon("plus")}</button></div><button class="ib" data-a="undo" aria-label="${t("undo")}" ${this.hist.length ? "" : "disabled style='opacity:.35'"}>${icon("undo")}</button><button class="btn p" data-a="save">${t("save")}</button>`;
+    // Knapperne bliver de samme hele tiden. Ellers går trykket på Gem tabt, når man kommer direkte fra et felt
+    if (!h.firstChild) h.innerHTML = `<button class="ib" data-a="close" aria-label="${t("cancel")}">${icon("close")}</button><div class="scroll"></div><button class="ib" data-a="undo" aria-label="${t("undo")}">${icon("undo")}</button><button class="btn p" data-a="save">${t("save")}</button>`;
+    const undo = h.querySelector("[data-a=undo]"); undo.disabled = !this.hist.length; undo.style.opacity = undo.disabled ? 0.35 : "";
+    h.querySelector(".scroll").innerHTML = `${this.plan.floors.map((f, i) => `<button class="tab" data-f="${i}" aria-pressed="${i === this.fi}">${esc(f.name)}</button>`).join("")}<button class="ib" data-a="addf" aria-label="${t("floor")}">${icon("plus")}</button>`;
     h.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.f) { if (+b.dataset.f === this.fi) this.panel("floor"); else { this.fi = +b.dataset.f; this.sel = null; this.tool = null; this.fit(); if (this.pan) this.panel(this.pan); this.all(); } } else if (b.dataset.a === "undo") this.undo();

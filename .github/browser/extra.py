@@ -3,6 +3,7 @@
 run.py kører den med et hus med ét rum."""
 
 import json
+import os
 from pathlib import Path
 
 
@@ -44,6 +45,25 @@ async def run(page, house, base) -> None:
     await page.locator(".ed [data-a=del]").click()
     await save()
     assert set(await rooms()) == {"Genstartet"}
+
+    # Stophanen: sæt den ind, skriv hvor den sidder, gem direkte fra feltet, og find den igen
+    async def shot(name):
+        if folder := os.environ.get("SHOTS"):
+            await page.wait_for_timeout(600)
+            await page.screenshot(path=f"{folder}/{name}.png")
+
+    await draw()
+    await page.locator(".ed [data-t=thing]").click()
+    await page.locator(".ed [data-k=watervalve]").click()
+    await name.fill("Bag lågen")
+    await shot("hane")
+    await save()
+    await page.locator(".side [data-x=things]").click()
+    await page.locator("[data-go]", has_text="Bag lågen · Genstartet").wait_for()
+    await shot("luk-hurtigt")
+    await page.locator("[data-go]", has_text="Bag lågen").click()
+    await page.locator(".pin.here").wait_for()
+    await shot("fundet")
 
     # Det store hus tilbage, før der bliver trykket løs
     data = json.loads(Path(__file__).with_name("data.json").read_text())

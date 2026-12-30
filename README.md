@@ -37,7 +37,7 @@
 
 🪟 **Luft ud.** Er der for meget CO₂ i et rum i 20 minutter, får du besked. Kræver en CO₂-måler i rummet. Du vælger selv grænsen.
 
-🚰 **Luk hurtigt for vand, gas og strøm.** Sæt hovedhaner og eltavle ind på tegningen, og skriv, hvor de sidder. Så finder alle dem med ét tryk under *Find min ting*. Er der vand på gulvet eller gas i luften, står stedet også i beskeden.
+🚰 **Luk hurtigt for vand, gas og strøm.** Sæt stophane, gashane og eltavle ind på tegningen, og skriv, hvor de sidder. Så finder alle dem med ét tryk under *Find min ting*. Er der vand på gulvet eller gas i luften, står stedet også i beskeden.
 
 🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.
 

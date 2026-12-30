@@ -37,7 +37,7 @@
 
 🪟 **Open a window.** If a room has too much CO₂ for 20 minutes, you get a message. It needs a CO₂ sensor in the room. You choose the limit.
 
-🚰 **Shut off water, gas and power quickly.** Place the main valves and the fuse box on the plan, and write where they are. Everyone can then find them with one tap under *Find my thing*. If there is water on the floor or gas in the air, the message also tells you where to go.
+🚰 **Shut off water, gas and power quickly.** Place the water valve, the gas valve and the fuse box on the plan, and write where they are. Everyone can then find them with one tap under *Find my thing*. If there is water on the floor or gas in the air, the message also tells you where to go.
 
 🚪 **When the last one leaves.** If something is open, unlocked or on five minutes later, you get a message and can shut down with one tap.
 
