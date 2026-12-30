@@ -309,3 +309,12 @@ def test_buttons_must_be_scenes_or_scripts():
     for buttons in (["lock.dør"], ["script.a"] * 13, "script.a", [3]):
         with pytest.raises(PlanError):
             check_plan({**good, "buttons": buttons})
+
+
+def test_open_warning_can_wait_a_whole_day():
+    """Feltet på siden går til 1440 minutter, så det skal kunne gemmes."""
+    good = {"v": 1, "floors": [], "openMin": 1440}
+    assert check_plan(good)
+    for bad in (1441, -1441, "15", True, None):
+        with pytest.raises(PlanError):
+            check_plan({**good, "openMin": bad})
