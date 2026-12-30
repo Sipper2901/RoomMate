@@ -23,6 +23,8 @@ COSY = ("living", "kitchen", "hall")  # de rum, gæster bruger
 
 COLD = re.compile(r"frys|køle|fridge|freez|refrig", re.I)  # en dør, der skal være lukket
 FREEZER = re.compile(r"frys|freez", re.I)
+# Hele skabet, så navnet ikke siger, hvad der bliver målt i
+BOTH = re.compile(r"(køle|fridge|refrigerator)(\s*[-/&]+\s*)?(frys|freez)", re.I)
 WARM_FREEZER = -12  # grader. Så er maden ved at tø op
 FRIDGE_MIN, FREEZER_MIN, HEAT_MIN = 3, 30, 10  # minutter, før det er værd at sige
 DAMP_MIN = 180  # et bad eller en gryde på komfuret er væk igen efter et par timer
@@ -170,7 +172,7 @@ class House:
             if state.domain == "binary_sensor" and kind in OPENING:
                 if state.state == "on" and COLD.search(text):
                     out[entity_id] = ("cold", str(state.name), FRIDGE_MIN)
-            elif state.domain == "sensor" and kind == "temperature" and FREEZER.search(text):
+            elif state.domain == "sensor" and kind == "temperature" and _freezer(state):
                 if (warm := self._celsius(state)) is not None and warm > WARM_FREEZER:
                     out[entity_id] = ("thaw", str(state.name), FREEZER_MIN)
             elif state.domain == "climate" and _heats(state) and self._windows(entity_id, room):
@@ -394,6 +396,13 @@ class House:
         )
         place = ", ".join(p for p in (thing.get("spot"), thing.get("note")) if p)
         return thing["name"], place, room
+
+
+def _freezer(state: Any) -> bool:
+    """Måler føleren i en fryser? "Køle-/fryseskab Køleskab" gør ikke, så det sidste ord vinder."""
+    name = str(state.name)
+    words = COLD.findall(BOTH.sub("", name) if COLD.search(name) else state.entity_id)
+    return bool(words) and FREEZER.match(words[-1]) is not None
 
 
 def _heats(state: Any) -> bool:

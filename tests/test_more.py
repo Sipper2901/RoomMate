@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -17,6 +18,7 @@ from test_integration import _call, _open, _setup
 
 from custom_components.roommate import address, mates
 from custom_components.roommate.guard import clean
+from custom_components.roommate.house import _freezer
 from custom_components.roommate.plan import PlanError, check_plan
 
 
@@ -70,6 +72,23 @@ async def test_noget_er_anderledes(hass, hass_ws_client, freezer) -> None:
     await later(hass, freezer, 1)
     assert [c.data["message"] for c in sent[3:]] == ["clear_notification"] * 3
     assert not mate.guard.for_today()
+
+
+@pytest.mark.parametrize(
+    ("name", "entity_id", "yes"),
+    [
+        ("Fryser", "sensor.a", True),
+        ("Temperatur", "sensor.fryser_temperatur", True),
+        ("Køle-/fryseskab Fryser", "sensor.a", True),
+        ("Fridge Freezer temperature", "sensor.a", True),
+        ("Køle-/fryseskab Køleskab", "sensor.kole_fryseskab_koleskab", False),
+        ("Kølefryseskab temperatur", "sensor.kolefryseskab", False),
+        ("Fridge-freezer Fridge", "sensor.a", False),
+        ("Stue", "sensor.stue", False),
+    ],
+)
+def test_koeleskabet_er_ikke_en_fryser(name, entity_id, yes) -> None:
+    assert _freezer(State(entity_id, "4", {"friendly_name": name})) is yes
 
 
 async def test_for_fugtigt(hass, hass_ws_client, freezer) -> None:
