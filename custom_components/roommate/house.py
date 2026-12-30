@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -21,6 +23,8 @@ COSY = ("living", "kitchen", "hall")  # de rum, gæster bruger
 
 COLD = re.compile(r"frys|køle|fridge|freez|refrig", re.I)  # en dør, der skal være lukket
 FREEZER = re.compile(r"frys|freez", re.I)
+# Hele skabet, så navnet ikke siger, hvad der bliver målt i
+BOTH = re.compile(r"(køle|fridge|refrigerator)(\s*[-/&]+\s*)?(frys|freez)", re.I)
 WARM_FREEZER = -12  # grader. Så er maden ved at tø op
 FRIDGE_MIN, FREEZER_MIN, HEAT_MIN = 3, 30, 10  # minutter, før det er værd at sige
 DAMP_MIN = 180  # et bad eller en gryde på komfuret er væk igen efter et par timer
@@ -28,7 +32,18 @@ AIR_MIN = 20
 # Det, luften bliver målt på: føleren, hvor langt under grænsen den skal, før det er ovre, så den
 # ikke hopper frem og tilbage, og det højeste, der kan være rigtigt
 AIR = {"damp": ("humidity", 3, 100), "air": ("carbon_dioxide", 100, 40_000)}
+FROST_MIN = 30  # et vindue, der luftes ud med, må ikke tælle
+FROST_EDGE = 1  # grader over grænsen, før det er ovre
+# Målt i et rør, ude eller regnet ud, så det siger ikke noget om, hvor koldt rummet er
+NOT_AIR = re.compile(
+    r"dug|dew|brine|evap|fordamp|kølemid|suction|discharge|liquid|indløb|udløb|inlet|outlet|"
+    r"supply|return|fremløb|retur|\bflow\b|target|setpoint|ønsket|føles|feels|\bwind\b|\bmin\b|"
+    r"lowest|laveste|forecast|prognose|jord|soil|pool",
+    re.I,
+)
 SHUTOFFS = {"moisture": "watervalve", "gas": "gasvalve"}  # faren, og det, der hjælper mod den
+CLOSE = {"valve": "close_valve", "switch": "turn_off"}  # sådan lukkes en ventil
+RAIN = re.compile(r"regn|rain|\bude\b|udend|outdoor|outside", re.I)
 ELSEWHERE = re.compile(rf"{COLD.pattern}|\bude\b|udend|outdoor|outside", re.I)
 
 
@@ -141,12 +156,13 @@ class House:
 
     @callback
     def odd(
-        self, damp: float = 0, known: Iterable[str] = (), air: float = 0
+        self, damp: float = 0, known: Iterable[str] = (), air: float = 0, frost: float = 0
     ) -> dict[str, tuple[str, str, float]]:
         """Det, der er anderledes end det plejer: {id: (slags, navn, minutter før vi siger til)}
 
         En køleskabsdør, der står åben, en fryser, der er for varm, varme, der er tændt i et rum
         med åbent vindue, og rum med mere fugt end damp procent eller mere CO₂ end air.
+        Med frost også rum, der er koldere end det antal grader, så vand i rørene kan fryse.
         known er det, der også var anderledes sidst."""
         out: dict[str, tuple[str, str, float]] = {}
         for entity_id, room in self.places().items():
@@ -156,7 +172,7 @@ class House:
             if state.domain == "binary_sensor" and kind in OPENING:
                 if state.state == "on" and COLD.search(text):
                     out[entity_id] = ("cold", str(state.name), FRIDGE_MIN)
-            elif state.domain == "sensor" and kind == "temperature" and FREEZER.search(text):
+            elif state.domain == "sensor" and kind == "temperature" and _freezer(state):
                 if (warm := self._celsius(state)) is not None and warm > WARM_FREEZER:
                     out[entity_id] = ("thaw", str(state.name), FREEZER_MIN)
             elif state.domain == "climate" and _heats(state) and self._windows(entity_id, room):
@@ -164,24 +180,68 @@ class House:
         for kind, limit, minutes in (("damp", damp, DAMP_MIN), ("air", air, AIR_MIN)):
             for entity_id, name in self._air(kind, limit, set(known)) if limit else ():
                 out[entity_id] = (kind, name, minutes)
+        for entity_id, name in self._cold(frost, set(known)) if frost else ():
+            out[entity_id] = ("frost", name, FROST_MIN)
         return out
 
-    def _air(self, kind: str, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
-        """Én føler for hvert rum med dårlig luft. Det er den samme, så længe det varer."""
-        for floor in self.floors():
+    def _rooms(
+        self, floors: Iterable[dict[str, Any]] | None = None
+    ) -> Iterable[tuple[str, set[str]]]:
+        """Rummene inde i huset og enhederne i dem."""
+        for floor in self.floors() if floors is None else floors:
             for room in floor["rooms"]:
                 if room.get("outdoor") or room.get("kind") == "outdoor":
                     continue
                 here = {i["entity"] for i in floor["items"] if i.get("entity") and _inside(room, i)}
                 if area := room.get("area"):
                     here |= self.in_area(area) - set(room.get("hide") or [])
-                bad = {}
-                for entity_id in sorted(here):
-                    value = self.reading(entity_id, kind)
-                    if value is not None and value > limit - AIR[kind][1] * (entity_id in known):
-                        bad[entity_id] = value
-                if bad:
-                    yield max(bad, key=lambda e: (e in known, bad[e])), room["name"]
+                yield room["name"], here
+
+    def _cold(self, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
+        """Den koldeste føler i hvert rum, hvor det er ved at blive frost."""
+        for name, here in self._rooms():
+            cold = {}
+            for entity_id in sorted(here):
+                value = self.degrees(entity_id)
+                if value is not None and value < limit + FROST_EDGE * (entity_id in known):
+                    cold[entity_id] = value
+            if cold:
+                yield min(cold, key=lambda e: (e not in known, cold[e])), name
+
+    def degrees(self, entity_id: str) -> float | None:
+        """Hvor varmt der er i rummet i °C. None = det er ikke det, føleren måler."""
+        state = self.hass.states.get(entity_id)
+        if state is None or not self._shown(entity_id):
+            return None
+        text = f"{state.name} {entity_id}".replace("_", " ")
+        if ELSEWHERE.search(text) or NOT_AIR.search(text):
+            return None
+        if state.domain == "climate":
+            value, unit = state.attributes.get("current_temperature"), None
+        elif state.domain == "sensor" and state.attributes.get("device_class") == "temperature":
+            value, unit = state.state, state.attributes.get("unit_of_measurement")
+        else:
+            return None
+        try:
+            found = TemperatureConverter.convert(
+                float(value),
+                unit or self.hass.config.units.temperature_unit,
+                UnitOfTemperature.CELSIUS,
+            )
+        except (HomeAssistantError, TypeError, ValueError):
+            return None
+        return found if -40 <= found <= 60 else None
+
+    def _air(self, kind: str, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
+        """Én føler for hvert rum med dårlig luft. Det er den samme, så længe det varer."""
+        for name, here in self._rooms():
+            bad = {}
+            for entity_id in sorted(here):
+                value = self.reading(entity_id, kind)
+                if value is not None and value > limit - AIR[kind][1] * (entity_id in known):
+                    bad[entity_id] = value
+            if bad:
+                yield max(bad, key=lambda e: (e in known, bad[e])), name
 
     def reading(self, entity_id: str, kind: str) -> float | None:
         """Fugten i procent eller CO₂ i ppm. None = det er ikke det, føleren måler."""
@@ -211,6 +271,38 @@ class House:
                     if text := f"{room} ({note})" if room and note else room or note:
                         out.append(text)
         return out
+
+    @callback
+    def valves(self, sensor: str) -> list[str]:
+        """Ventilerne, der lukker for vandet i det hus, hvor føleren sidder inde i et rum.
+
+        En regnføler ude melder også vand, og den skal ikke lukke for noget."""
+        state = self.hass.states.get(sensor)
+        if state and RAIN.search(f"{state.name} {sensor}".replace("_", " ")):
+            return []
+        out = []
+        for home in self.homes():
+            floors = home["plan"]["floors"]
+            if not any(sensor in here for _, here in self._rooms(floors)):
+                continue
+            for item in (i for f in floors for i in f["items"]):
+                entity_id = item.get("entity") or ""
+                if item["kind"] == "watervalve" and entity_id.split(".")[0] in CLOSE:
+                    out.append(entity_id)
+        return sorted(set(out))
+
+    def closed(self, entity_id: str) -> bool:
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state in ("closed", "closing", "off")
+
+    async def close(self, valves: Iterable[str]) -> None:
+        """Luk ventilerne. Den ene må ikke stå i vejen for den anden."""
+        for entity_id in valves:
+            domain = entity_id.split(".")[0]
+            with suppress(HomeAssistantError, vol.Invalid):  # det bliver set efter bagefter
+                await self.hass.services.async_call(
+                    domain, CLOSE[domain], {"entity_id": entity_id}, blocking=True
+                )
 
     def _celsius(self, state: Any) -> float | None:
         unit = state.attributes.get("unit_of_measurement")
@@ -304,6 +396,13 @@ class House:
         )
         place = ", ".join(p for p in (thing.get("spot"), thing.get("note")) if p)
         return thing["name"], place, room
+
+
+def _freezer(state: Any) -> bool:
+    """Måler føleren i en fryser? "Køle-/fryseskab Køleskab" gør ikke, så det sidste ord vinder."""
+    name = str(state.name)
+    words = COLD.findall(BOTH.sub("", name) if COLD.search(name) else state.entity_id)
+    return bool(words) and FREEZER.match(words[-1]) is not None
 
 
 def _heats(state: Any) -> bool:

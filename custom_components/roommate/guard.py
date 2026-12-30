@@ -14,7 +14,11 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -27,13 +31,19 @@ STEP = timedelta(seconds=30)
 PHONE = re.compile(r"^mobile_app_[a-z0-9_]{1,80}\Z")
 CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 SHUT = "ROOMMATE_GOOD_NIGHT"
+CUT = "ROOMMATE_CLOSE_WATER "  # og ventilerne
+CHECK = 60  # sekunder, en ventil har til at lukke
 DEFAULTS: dict[str, Any] = {
     "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
     "damp": 70,  # procent fugt i et rum. 0 = sig ikke til
     "air": 1400,  # CO₂ i et rum. 0 = sig ikke til
+    "frost": 3,  # grader i et rum. 0 = sig ikke til
+    "shut": False,  # luk selv for vandet, når der er vand på gulvet
 }  # fmt: skip
+URGENT = {"ttl": 0, "priority": "high", "push": {"interruption-level": "time-sensitive"}}
 DAMP = (0, 60, 65, 70, 75, 80)  # de grænser, man kan vælge
 CO2 = (0, 800, 1000, 1200, 1400, 1700, 2000)
+FROST = (0, 3, 5, 7, 10)
 GONE = 5  # minutter, huset skal være tomt, så en tur til postkassen ikke tæller
 SAY = {
     "danger": ("Advarsel: {x}", "Warning: {x}"),
@@ -56,6 +66,22 @@ SAY = {
         "The air is stale: {v} ppm CO₂, and above {limit} for {n} minutes. Ten minutes with a "
         "window open is enough.",
     ),
+    "frost": ("Frostfare: {x}", "Risk of frost: {x}"),
+    "frost_text": (
+        "Der er kun {v} °C. Vandrør kan fryse og springe. Skru op for varmen, eller luk for "
+        "vandet.",
+        "It's only {v} °C. Water pipes can freeze and burst. Turn up the heating, or shut off the "
+        "water.",
+    ),
+    "closing": ("RoomMate lukker for vandet.", "RoomMate is shutting off the water."),
+    "close": ("Luk for vandet", "Shut off the water"),
+    "is_closed": ("Der er lukket for vandet", "The water is shut off"),
+    "is_closed_text": (
+        "Åbn selv igen, når det er tørt: {x}",
+        "Open it again yourself when it's dry: {x}",
+    ),
+    "not_closed": ("Vandet kunne ikke lukkes", "The water couldn't be shut off"),
+    "not_closed_text": ("Luk selv for det nu: {x}", "Shut it off yourself now: {x}"),
     "cut_moisture": ("Luk for vandet her: {x}", "Shut off the water here: {x}"),
     "cut_gas": ("Luk for gassen her: {x}", "Shut off the gas here: {x}"),
     "minutes": ("I {n} minutter", "For {n} minutes"),
@@ -81,7 +107,7 @@ def clean(data: Any) -> dict[str, Any]:
     data = data if isinstance(data, dict) else {}
     phones = data.get("phones")
     night, damp = data.get("night"), data.get("damp", DEFAULTS["damp"])
-    air = data.get("air", DEFAULTS["air"])
+    air, frost = data.get("air", DEFAULTS["air"]), data.get("frost", DEFAULTS["frost"])
     return {
         "phones": [p for p in (phones if isinstance(phones, list) else []) if PHONE.match(str(p))][
             :10
@@ -93,6 +119,8 @@ def clean(data: Any) -> dict[str, Any]:
         "night": night if isinstance(night, str) and CLOCK.match(night) else "",
         "damp": int(damp) if damp in DAMP else DEFAULTS["damp"],
         "air": int(air) if air in CO2 else DEFAULTS["air"],
+        "frost": int(frost) if frost in FROST else DEFAULTS["frost"],
+        "shut": data.get("shut") is True,
     }
 
 
@@ -113,6 +141,7 @@ class Guard:
         self._said: set[str] = set()
         self._left: datetime | None = None  # da den sidste gik
         self._home = False
+        self._checks: set[Callable[[], None]] = set()  # ventiler, der skal ses efter
         self._last = dt_util.now()
 
     async def load(self) -> None:
@@ -134,7 +163,9 @@ class Guard:
     def stop(self) -> None:
         for stop in self._stops:
             stop()
-        self._stops = []
+        for stop in self._checks:
+            stop()
+        self._stops, self._checks = [], set()
         if self._unwatch:
             self._unwatch()
             self._unwatch = None
@@ -155,7 +186,7 @@ class Guard:
     @callback
     def watch(self) -> None:
         """Følg følerne for røg, vand og gas. Listen passes til, når huset bliver ændret."""
-        on = self.settings["phones"] and self.settings["danger"]
+        on = (self.settings["phones"] and self.settings["danger"]) or self.settings["shut"]
         wanted = set()
         for entity_id in self.house.places() if on else ():
             state = self.hass.states.get(entity_id)
@@ -186,16 +217,39 @@ class Guard:
         entity_id = event.data["entity_id"]
         room = self.house.places().get(entity_id) or new.name
         what, lines = f"{self.say(kind)} · {room}", [new.name]
+        extra: dict[str, Any] = {}
+        valves = self.house.valves(entity_id) if now and kind == "moisture" else []
+        if valves and self.settings["shut"]:
+            lines.append(self.say("closing"))
+            self.hass.async_create_task(self._close(valves), eager_start=False)
+        elif valves:
+            action = {"action": CUT + ",".join(valves), "title": self.say("close")}
+            extra = {"actions": [{**action, "destructive": True}]}
         if now and (places := self.house.shutoffs(kind)):
             lines.append(self.say(f"cut_{kind}", x=", ".join(places)))
+        if not self.settings["danger"]:
+            return
         self._send(
             self.say("danger" if now else "over", x=what),
             "\n".join(lines),
             entity_id,
-            {"ttl": 0, "priority": "high", "push": {"interruption-level": "time-sensitive"}}
-            if now
-            else {},
+            {**URGENT, **extra} if now else {},
         )
+
+    async def _close(self, valves: list[str]) -> None:
+        """Luk for vandet, og se efter, om det også skete. Der bliver aldrig åbnet igen herfra."""
+        await self.house.close(valves)
+
+        @callback
+        def check(_: datetime) -> None:
+            self._checks.discard(stop)
+            left = [v for v in valves if not self.house.closed(v)]
+            key = "not_closed" if left else "is_closed"
+            names = ", ".join(self.house.name(v) for v in left or valves)
+            self._send(self.say(key), self.say(f"{key}_text", x=names), "water", dict(URGENT))
+
+        stop = async_call_later(self.hass, CHECK, check)
+        self._checks.add(stop)
 
     async def _tick(self, _: datetime) -> None:
         now, last = dt_util.now(), self._last
@@ -204,7 +258,7 @@ class Guard:
         self._look(now)
         if not self.settings["phones"]:
             return
-        if self.settings["odd"] or self.settings["damp"] or self.settings["air"]:
+        if any(self.settings[k] for k in ("odd", "damp", "air", "frost")):
             self._check_odd(now)
         if self.settings["empty"]:
             self._check_empty(now)
@@ -216,7 +270,8 @@ class Guard:
     @callback
     def _look(self, now: datetime) -> None:
         """Hvad er anderledes nu, og hvornår begyndte det?"""
-        self._odd = self.house.odd(self.settings["damp"], self._odd, self.settings["air"])
+        s = self.settings
+        self._odd = self.house.odd(s["damp"], self._odd, s["air"], s["frost"])
         self._since = {k: self._since.get(k, now) for k in self._odd}
 
     def odd(self) -> list[str]:
@@ -232,7 +287,7 @@ class Guard:
         late = self.odd()
         for key in late:
             if key in self._said or (
-                self._odd[key][0] not in ("damp", "air") and not self.settings["odd"]
+                self._odd[key][0] not in ("damp", "air", "frost") and not self.settings["odd"]
             ):
                 continue
             self._said.add(key)
@@ -244,7 +299,12 @@ class Guard:
                 text = self.say(f"{kind}_text", v=value, limit=limit, **spent)
                 self._send(self.say(kind, x=name), text, f"odd-{key}", level="normal")
                 continue
-            self._send(self.say(kind, x=name), self.say("minutes", n=round(minutes)), f"odd-{key}")
+            text = self.say("minutes", n=round(minutes))
+            if kind == "frost":
+                degrees = f"{self.house.degrees(key) or 0:.1f}"
+                danish = (self.hass.config.language or "en").startswith("da")
+                text = self.say("frost_text", v=degrees.replace(".", ",") if danish else degrees)
+            self._send(self.say(kind, x=name), text, f"odd-{key}")
         for key in self._said - set(self._odd):
             state = self.hass.states.get(key)
             if state is not None and state.state in ("unavailable", "unknown"):
@@ -309,7 +369,7 @@ class Guard:
         rows = []
         for key in self.odd():
             kind, name, _ = self._odd[key]
-            icons = {"damp": ("💧", "today"), "air": ("🪟", "today")}
+            icons = {"damp": ("💧", "today"), "air": ("🪟", "today"), "frost": ("🥶", "now")}
             icon, level = icons.get(kind, ("⚠️", "now"))
             row = {"id": f"odd-{key}", "icon": icon, "text": self.say(kind, x=name)}
             rows.append({**row, "level": level, "url": "/roommate", "entities": [key]})
@@ -354,8 +414,15 @@ class Guard:
         self._send(self.say(key), "\n".join(lines), key, {"actions": actions})
 
     async def _tapped(self, event: Event[Any]) -> None:
-        if event.data.get("action") == SHUT:
+        action = str(event.data.get("action") or "")
+        if action == SHUT:
             await self.house.shut_down()
+        elif action.startswith(CUT):
+            # Kun ventiler, der er tegnet ind som stophane
+            drawn = {i.get("entity") for f in self.house.floors() for i in f["items"]
+                     if i["kind"] == "watervalve"}  # fmt: skip
+            if valves := [v for v in action.removeprefix(CUT).split(",") if v in drawn]:
+                await self._close(valves)
 
     @callback
     def _send(
