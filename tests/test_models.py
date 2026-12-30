@@ -217,7 +217,7 @@ async def test_med_i_den_samlede_backup(hass, tmp_path) -> None:
     await mate.guard.change({})
     seen = await menu.look(path)
     assert "1 3D" in seen["apps"][0]["text"]
-    assert len(await menu.restore(["roommate"], False)) == 1
+    assert len(await menu.restore(["roommate"], False, seen["preview"])) == 1
     now = mate.homes.homes[0]
     assert now["plan"] == drawn and now["sidebar"] and now["rev"] > rev
     assert f"roommate-{now['id']}" in mate._panels
