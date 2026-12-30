@@ -93,6 +93,7 @@ class RoomMate:
         self.homes = Homes(await self._store.async_load())
         await self.models.load()
         await self.away.load()
+        self.guard.tell = lambda: async_dispatcher_send(self.hass, SIGNAL)
         await self.guard.load()
         self.voice.listen()
         problems.Problems(
@@ -182,6 +183,7 @@ class RoomMate:
     async def save_backup(self) -> Path:
         """Husene, beskederne og 3D-modellerne. Nøglerne til bibliotekerne er ikke med."""
         data = {**self.homes.as_dict(), "guard": self.guard.settings, "models": self.models.items}
+        data["plants"] = self.guard.plants.known
         return await copies.save(self.hass, DOMAIN, BACKUP, data, self.models.files())
 
     async def _open_backup(self, path: Path) -> tuple[Homes, dict[str, Any]]:
@@ -204,6 +206,7 @@ class RoomMate:
         self.homes = homes
         self.undo_key = ""
         await self.guard.change(data.get("guard"))
+        await self.guard.plants.use(data.get("plants"))
         await self.changed()
         return True
 
@@ -211,6 +214,7 @@ class RoomMate:
         await self._store.async_save(self.homes.as_dict())
         await self.update_panels()
         self.guard.watch()
+        await self.guard.plants.look()
         async_dispatcher_send(self.hass, SIGNAL)
 
     async def update_panels(self) -> None:
@@ -330,6 +334,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomMateEntry) -> bool:
         websocket_api.async_register_command(hass, ws_ai)
         websocket_api.async_register_command(hass, ws_alerts)
         websocket_api.async_register_command(hass, ws_insurance)
+        websocket_api.async_register_command(hass, ws_plants)
         _register_services(hass)
         hass.http.register_view(ModelView())
         hass.http.register_view(UploadView())
@@ -395,8 +400,8 @@ def ws_subscribe(
     @callback
     def _send() -> None:
         if room_mate := _loaded(hass):  # ellers kommer de, når RoomMate er klar
-            message = websocket_api.event_message(msg["id"], room_mate.homes.public())
-            connection.send_message(message)
+            found = {**room_mate.homes.public(), "dry": room_mate.guard.plants.dry}
+            connection.send_message(websocket_api.event_message(msg["id"], found))
 
     mates.watch(connection, msg["id"], async_dispatcher_connect(hass, SIGNAL, _send))
     connection.send_result(msg["id"])
@@ -629,6 +634,26 @@ def ws_insurance(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, str(err))
         return
     connection.send_result(msg["id"], found)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "roommate/homes/plants",
+        vol.Optional("watered"): vol.All([str], vol.Length(max=200)),
+        vol.Optional("undo", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_plants(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Hvilke planter trænger til vand? Alle i huset må sige, at de har vandet."""
+    if (room_mate := _loaded(hass)) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
+        return
+    if "watered" in msg:
+        await room_mate.guard.water(msg["watered"], msg["undo"])
+    connection.send_result(msg["id"], {"rows": room_mate.guard.plants.rows()})
 
 
 def _register_services(hass: HomeAssistant) -> None:

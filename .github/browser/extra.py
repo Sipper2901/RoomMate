@@ -65,6 +65,27 @@ async def run(page, house, base) -> None:
     await page.locator(".pin.here").wait_for()
     await shot("fundet")
 
+    # En plante, der skal have vand hver uge. Et tryk mere tager vandet tilbage
+    await draw()
+    await page.locator(".ed [data-t=thing]").click()
+    await page.locator(".ed [data-tab=fur]").click()
+    await page.locator(".ed [data-k=plant]").click()
+    await name.fill("Monstera <b>")
+    often = page.locator(".ed [data-p=water]")
+    await often.fill("7")
+    await often.dispatch_event("change")
+    await shot("plante")
+    await save()
+    await page.locator("[data-x=menu]").click()
+    await page.locator(".menu [data-a=plants]").click()
+    row = page.locator(".hello .mi", has_text="Monstera <b>")
+    await row.get_by_text("Dage til næste vand: 7").wait_for()
+    await row.locator("[data-w]").click()
+    await row.get_by_text("Vandet i dag").wait_for()
+    await shot("planter")
+    await row.locator("[data-w]").click()
+    await row.get_by_text("Dage til næste vand: 7").wait_for()
+
     # Det store hus tilbage, før der bliver trykket løs
     data = json.loads(Path(__file__).with_name("data.json").read_text())
     for message in data["fill"]:
