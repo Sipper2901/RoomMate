@@ -27,12 +27,12 @@ def _optional(obj: dict, numbers: tuple[str, ...], strings: tuple[str, ...]) -> 
             raise PlanError(f"{key} must be a text")
 
 
-def _numbers(obj: dict, keys: tuple[str, ...]) -> None:
+def _numbers(obj: dict, keys: tuple[str, ...], most: float = 1000) -> None:
     for key in keys:
         value = obj.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise PlanError(f"{key} must be a number")
-        if not math.isfinite(value) or abs(value) > 1000:
+        if not math.isfinite(value) or abs(value) > most:
             raise PlanError(f"{key} is out of range")
 
 
@@ -120,7 +120,9 @@ def check_plan(plan: Any) -> dict[str, Any]:
             if not isinstance(src, str) or not src.startswith("data:image/"):
                 raise PlanError("photo must be an embedded picture")
             _numbers(photo, ("x", "y", "w", "ratio"))
-    _optional(plan, ("north", "openMin"), ("season", "weather", "name"))
+    _optional(plan, ("north",), ("season", "weather", "name"))
+    if "openMin" in plan:
+        _numbers(plan, ("openMin",), 1440)  # et helt døgn
     if not isinstance(plan.get("people", True), bool):
         raise PlanError("people must be true or false")
     buttons = plan.get("buttons", [])
