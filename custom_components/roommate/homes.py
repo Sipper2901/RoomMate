@@ -37,7 +37,7 @@ def _drawn(plan: dict[str, Any]) -> bool:
 
 
 def clean_name(name: str) -> str:
-    name = " ".join(name.split())[:60]
+    name = " ".join(name.split())[:60].strip()
     if not name:
         raise PlanError("name is empty")
     return name
