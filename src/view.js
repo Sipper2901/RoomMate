@@ -310,7 +310,13 @@ class RoomMateView extends HTMLElement {
     const at = m.when && new Date(m.when), tz = this._h.config?.time_zone, o = tz && this._h.locale?.time_zone !== "local" ? { timeZone: tz } : {};
     return `<button class="row mate ${esc(m.level)}" data-a="mate" data-id="${esc(m.id)}"><i aria-hidden="true">${esc(m.icon || "•")}</i><span class="nm"><span>${esc(m.text)}</span>${m.note || (this.mode && m.room) ? `<small>${esc([m.note, this.mode && m.room?.name].filter(Boolean).join(" · "))}</small>` : ""}</span>${at && !Number.isNaN(+at) ? `<span class="val">${esc(at.toLocaleTimeString(this.t.lang, { hour: "2-digit", minute: "2-digit", ...o }))}</span>` : ""}</button>`;
   }
-  sick(q) { const t = this.t; return `<div class="row" data-e="${esc(q.entity)}">${icon(q.kind)}<div class="nm" data-a="more"><div>${esc(q.name)}</div><small>${esc([q.room?.name, t(q.kind === "battery" ? "low_bat" : "no_conn")].filter(Boolean).join(" · "))}</small></div>${q.v != null ? `<span class="val">${q.v} %</span>` : ""}${this.canEdit ? `<button class="ib" data-a="quiet" aria-label="${t("hide")} ${esc(q.name)}">${icon("hide")}</button>` : ""}</div>`; }
+  sick(q) {
+    const t = this.t;
+    const state = this._h.states[q.entity];
+    const changed = state?.state === "unavailable" && state.last_changed ? Date.parse(state.last_changed) : NaN;
+    const since = Number.isFinite(changed) ? new Date(changed).toLocaleString(this._h.language || "en", { dateStyle: "short", timeStyle: "short" }) : "";
+    const hint = q.kind === "offline" ? [since && t("offline_since") + " " + since, t("offline_help")].filter(Boolean).join(" · ") : "";
+    return `<div class="row" data-e="${esc(q.entity)}">${icon(q.kind)}<div class="nm" data-a="more"><div>${esc(q.name)}</div><small>${esc([q.room?.name, t(q.kind === "battery" ? "low_bat" : "no_conn"), hint].filter(Boolean).join(" · "))}</small></div>${q.v != null ? `<span class="val">${q.v} %</span>` : ""}${this.canEdit ? `<button class="ib" data-a="quiet" aria-label="${t("hide")} ${esc(q.name)}">${icon("hide")}</button>` : ""}</div>`; }
   async quieten(e) { const p = await this.full(); if (p && (await this.store({ ...p, quiet: e ? [...new Set([...(p.quiet || []), e])] : [] }))) { if (e) this.toast(this.t("hidden_ok")); if (this.mode) { this.state(); this.sheet(); } } }
   /* ----- robotten ----- */
   robot(i) {
