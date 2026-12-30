@@ -6,6 +6,7 @@ Kører i Home Assistant, så det virker, også når ingen skærm er åben.
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -24,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from . import mates, post
 from .const import DOMAIN
+from .damp import DAYS, Damp
 from .house import DANGER, OPEN, House
 from .plants import Plants
 
@@ -34,10 +36,12 @@ CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 SHUT = "ROOMMATE_GOOD_NIGHT"
 CUT = "ROOMMATE_CLOSE_WATER "  # og ventilerne
 WATERED = "ROOMMATE_WATERED "  # og planterne
+CARED = {"ROOMMATE_FED ": "feed", "ROOMMATE_POTTED ": "pot"}
 CHECK = 60  # sekunder, en ventil har til at lukke
 DEFAULTS: dict[str, Any] = {
     "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
     "damp": 70,  # procent fugt i et rum. 0 = sig ikke til
+    "wet": 65,  # procent fugt i snit i tre dage. 0 = sig ikke til
     "air": 1400,  # CO₂ i et rum. 0 = sig ikke til
     "frost": 3,  # grader i et rum. 0 = sig ikke til
     "plants": "09:00",  # planter, der skal have vand. Tom = sig ikke til
@@ -62,6 +66,14 @@ SAY = {
         "{v}% humidity, and above {limit}% for {h} hours. Air the room and keep it warm, so "
         "mould doesn't form.",
     ),
+    "wet": ("Fugtigt i flere dage: {x}", "Damp for days: {x}"),
+    "wets": ("{n} rum har været fugtige i flere dage", "{n} rooms have been damp for days"),
+    "wet_text": (
+        "Fugten har været mindst {v} % i snit hver dag i {n} dage. Luft ud flere gange om dagen, "
+        "og hold rummet varmt, så der ikke kommer skimmel.",
+        "Humidity has averaged at least {v}% every day for {n} days. Air the room several times a "
+        "day and keep it warm, so mould doesn't form.",
+    ),
     "air": ("Luft ud: {x}", "Open a window: {x}"),
     "air_text": (
         "Luften er tung: {v} ppm CO₂, og over {limit} i {n} minutter. Ti minutter med åbent vindue "
@@ -82,6 +94,11 @@ SAY = {
     "palm": ("Palmen", "The palm"),
     "cactus": ("Kaktussen", "The cactus"),
     "watered": ("Vandet", "Watered"),
+    "care": ("Planterne skal passes", "The plants need care"),
+    "feed": ("{x} skal have gødning", "{x} needs feeding"),
+    "pot": ("{x} skal have ny potte", "{x} needs repotting"),
+    "fed": ("Gødet", "Fed"),
+    "potted": ("Omplantet", "Repotted"),
     "closing": ("RoomMate lukker for vandet.", "RoomMate is shutting off the water."),
     "close": ("Luk for vandet", "Shut off the water"),
     "is_closed": ("Der er lukket for vandet", "The water is shut off"),
@@ -116,6 +133,7 @@ def clean(data: Any) -> dict[str, Any]:
     data = data if isinstance(data, dict) else {}
     phones = data.get("phones")
     night, damp = data.get("night"), data.get("damp", DEFAULTS["damp"])
+    wet = data.get("wet", DEFAULTS["wet"])
     plants = data.get("plants", DEFAULTS["plants"])
     air, frost = data.get("air", DEFAULTS["air"]), data.get("frost", DEFAULTS["frost"])
     return {
@@ -128,6 +146,7 @@ def clean(data: Any) -> dict[str, Any]:
         "empty": bool(data.get("empty", True)),
         "night": night if isinstance(night, str) and CLOCK.match(night) else "",
         "damp": int(damp) if damp in DAMP else DEFAULTS["damp"],
+        "wet": int(wet) if wet in DAMP else DEFAULTS["wet"],
         "air": int(air) if air in CO2 else DEFAULTS["air"],
         "frost": int(frost) if frost in FROST else DEFAULTS["frost"],
         "plants": plants if isinstance(plants, str) and CLOCK.match(plants) else "",
@@ -142,6 +161,7 @@ class Guard:
         self.hass = hass
         self.house = house
         self.plants = Plants(hass, house)
+        self.damp = Damp(hass, house)
         self.tell: Callable[[], None] = lambda: None  # når andre planter trænger
         self.settings = dict(DEFAULTS)
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.guard")
@@ -160,6 +180,7 @@ class Guard:
     async def load(self) -> None:
         self.settings = clean(await self._store.async_load())
         await self.plants.load()
+        await self.damp.load()
         self._last = dt_util.now()
         self._stops = [
             async_track_time_interval(self.hass, self._tick, STEP),
@@ -283,16 +304,18 @@ class Guard:
             self._check_night()
         if self.settings["plants"] and self._passed("plants", last, now):
             self._check_plants()
+            self._check_care()
+        await self._check_wet(now)
 
     async def look_plants(self) -> None:
         if await self.plants.look():
             self.tell()
             mates.news(self.hass, DOMAIN)
 
-    async def water(self, ids: list[str], undo: bool = False) -> None:
-        """Planterne har fået vand. Er der ikke flere, der trænger, forsvinder beskeden."""
+    async def water(self, ids: list[str], undo: bool = False, care: str = "water") -> None:
+        """Planterne er passet. Er der ikke flere, der trænger til vand, forsvinder beskeden."""
         before = self.plants.dry
-        await self.plants.water(ids, undo)
+        await self.plants.water(ids, undo, care)
         await self.look_plants()
         if before and not self.plants.dry:
             self._post({"message": "clear_notification", "data": {"tag": "roommate-plants"}})
@@ -314,6 +337,35 @@ class Guard:
         ids = ",".join(r["id"] for r in rows[:30])
         actions = {"actions": [{"action": WATERED + ids, "title": self.say("watered")}]}
         self._send(self.say("plants"), "\n".join(lines), "plants", actions, level="normal")
+
+    async def _check_wet(self, now: datetime) -> None:
+        for key, name, avg in await self.damp.look(self.settings["wet"], now):
+            text = self.say("wet_text", v=math.floor(avg), n=DAYS)
+            self._send(self.say("wet", x=name), text, f"wet-{key}", level="normal")
+
+    def _cares(self) -> list[tuple[str, dict[str, Any]]]:
+        """Dem, der skal have gødning eller ny potte: [(slags, plante)]."""
+        rows = self.plants.rows()
+        return [(k, r) for k in ("feed", "pot") for r in rows if r["care"].get(k, {}).get("due")]
+
+    def _care_text(self, care: str, row: dict[str, Any]) -> str:
+        text = self.say(care, x=self._plant(row))
+        return text[:1].upper() + text[1:]
+
+    @callback
+    def _check_care(self) -> None:
+        """Gødning og ny potte haster ikke: sig det på dagen og så én gang om ugen."""
+        due = self._cares()
+        if not any(r["care"][k]["left"] % 7 == 0 for k, r in due):
+            return
+        lines = [" · ".join(filter(None, (self._care_text(k, r), r["room"]))) for k, r in due]
+        actions = []
+        for start, care in CARED.items():
+            if ids := [r["id"] for k, r in due if k == care][:30]:
+                title = self.say("fed" if care == "feed" else "potted")
+                actions.append({"action": start + ",".join(ids), "title": title})
+        body = "\n".join(lines)
+        self._send(self.say("care"), body, "care", {"actions": actions}, level="normal")
 
     @callback
     def _look(self, now: datetime) -> None:
@@ -421,11 +473,21 @@ class Guard:
             icon, level = icons.get(kind, ("⚠️", "now"))
             row = {"id": f"odd-{key}", "icon": icon, "text": self.say(kind, x=name)}
             rows.append({**row, "level": level, "url": "/roommate", "entities": [key]})
+        wet = [r for r in self.damp.rooms(self.settings["wet"]) if r[0] not in self._odd]
+        if wet:
+            text = self.say("wet", x=wet[0][1]) if len(wet) == 1 else self.say("wets", n=len(wet))
+            ids = [r[0] for r in wet]
+            rows.append({"id": "wet", "icon": "💧", "text": text, "level": "info",
+                         "url": "/roommate", "entities": ids})  # fmt: skip
         if dry := [r for r in self.plants.rows() if r["due"]]:
             one = self.say("plants1", x=self._plant(dry[0]))
             text = one if len(dry) == 1 else self.say("plants")
             row = {"id": "plants", "icon": "🪴", "text": text[:1].upper() + text[1:]}
             rows.append({**row, "level": "today", "url": "/roommate"})
+        if due := self._cares():
+            text = self._care_text(*due[0]) if len(due) == 1 else self.say("care")
+            rows.append({"id": "care", "icon": "🪴", "text": text, "level": "info",
+                         "url": "/roommate"})  # fmt: skip
         return rows
 
     def for_night(self) -> list[dict[str, str]]:
@@ -472,6 +534,8 @@ class Guard:
             await self.house.shut_down()
         elif action.startswith(WATERED):
             await self.water(action.removeprefix(WATERED).split(","))
+        elif start := next((x for x in CARED if action.startswith(x)), None):
+            await self.water(action.removeprefix(start).split(","), care=CARED[start])
         elif action.startswith(CUT):
             # Kun ventiler, der er tegnet ind som stophane
             drawn = {i.get("entity") for f in self.house.floors() for i in f["items"]

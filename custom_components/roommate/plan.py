@@ -15,6 +15,9 @@ EMPTY: dict[str, Any] = {"v": 1, "name": "", "season": "auto", "floors": []}
 
 PHOTO_REF = "#kept"
 
+# Dage mellem vand, fugt i jorden, dage mellem gødning og måneder mellem to potter
+PLANT_CARE = (("water", 365), ("dry", 90), ("feed", 365), ("pot", 120))
+
 
 class PlanError(ValueError):
     """Planen kan ikke bruges."""
@@ -103,7 +106,7 @@ def check_plan(plan: Any) -> dict[str, Any]:
                 raise PlanError("colour must be like #aabbcc")
             if "model" in item and not MODEL_ID.match(item["model"]):
                 raise PlanError("unknown model")
-            for key, top in (("water", 365), ("dry", 90)):  # hvornår en plante skal have vand
+            for key, top in PLANT_CARE:
                 value = item.get(key, 1)
                 if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= top:
                     raise PlanError(f"{key} must be a whole number")

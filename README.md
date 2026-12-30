@@ -33,7 +33,7 @@
 
 ❄️ **Noget er anderledes.** Få besked, når køleskabet eller fryseren står åben, når fryseren er for varm, eller når varmen er tændt med åbent vindue.
 
-💧 **For fugtigt.** Er luften i et rum over 70 % fugtig i tre timer, får du besked, så du kan lufte ud, før der kommer skimmel. Et bad tæller ikke, for det er væk igen inden. Kræver en fugtføler i rummet. Du vælger selv grænsen.
+💧 **For fugtigt.** Er luften i et rum over 70 % fugtig i tre timer, får du besked, så du kan lufte ud, før der kommer skimmel. Et bad tæller ikke, for det er væk igen inden. Kræver en fugtføler i rummet. Du vælger selv grænsen. Du får også besked, hvis et rum er over 65 % i snit tre dage i træk, for det er dér, skimmel begynder.
 
 🪟 **Luft ud.** Er der for meget CO₂ i et rum i 20 minutter, får du besked. Kræver en CO₂-måler i rummet. Du vælger selv grænsen.
 
@@ -41,7 +41,7 @@
 
 🔧 **Lukker selv for vandet.** Har du en smart ventil, så vælg den på stophanen. Er der vand på gulvet, kan du lukke med ét tryk i beskeden, eller lade RoomMate gøre det selv (slå det til under *Beskeder*). Den ser efter, om ventilen også lukkede, og åbner aldrig selv igen. Er ventilen en kontakt, skal *slukket* betyde lukket.
 
-🪴 **Planterne.** Sæt dine planter ind på tegningen, tryk på dem, og skriv, hvor tit de skal have vand. Så får du én besked om dagen, når nogen trænger, og kan trykke *Vandet* direkte i den. Under *Planter* i menuen ser alle i huset, hvem der står for tur. Har du en fugtmåler i potten, så vælg den på planten, og få besked, når jorden er for tør.
+🪴 **Planterne.** Sæt dine planter ind på tegningen, tryk på dem, og skriv, hvor tit de skal have vand. Så får du én besked om dagen, når nogen trænger, og kan trykke *Vandet* direkte i den. Under *Planter* i menuen ser alle i huset, hvem der står for tur. Har du en fugtmåler i potten, så vælg den på planten, og få besked, når jorden er for tør. Skriv også, hvor tit de skal have gødning og ny potte. Gødning bliver kun husket om foråret og sommeren.
 
 🥶 **Frostfare.** Er der under 3 °C i et rum i en halv time, får du besked, før rørene fryser. Kræver en termostat eller temperaturføler i rummet. Du vælger selv grænsen.
 
@@ -123,7 +123,7 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
 - 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
 - 🔎 **Søg i det hele.** Skriv fx *boremaskine*, så leder den i alle dine Mate-apps på én gang.
-- 📅 **Ugens overblik.** Affald, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
+- 📅 **Ugens overblik.** Affald, aftaler, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
 - ↩️ **Fortryd.** Når du sletter noget, er der en knap til at lægge det tilbage lige bagefter.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 - 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.

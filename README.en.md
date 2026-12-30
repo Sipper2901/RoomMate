@@ -33,7 +33,7 @@
 
 ❄️ **Something is different.** Get a message when the fridge or freezer is left open, when the freezer is too warm, or when the heating is on with a window open.
 
-💧 **Too humid.** If a room is above 70% humidity for three hours, you get a message so you can air it before mould forms. A shower doesn't count, as it's gone before then. It needs a humidity sensor in the room. You choose the limit.
+💧 **Too humid.** If a room is above 70% humidity for three hours, you get a message so you can air it before mould forms. A shower doesn't count, as it's gone before then. It needs a humidity sensor in the room. You choose the limit. You are also told if a room averages above 65% three days in a row, because that is where mould begins.
 
 🪟 **Open a window.** If a room has too much CO₂ for 20 minutes, you get a message. It needs a CO₂ sensor in the room. You choose the limit.
 
@@ -41,7 +41,7 @@
 
 🔧 **Shuts off the water by itself.** If you have a smart valve, choose it on the water valve. When there is water on the floor, you can close it with one tap in the message, or let RoomMate do it by itself (turn it on under *Alerts*). It checks that the valve really closed and never opens it again. If the valve is a switch, *off* must mean closed.
 
-🪴 **Plants.** Place your plants on the plan, tap them, and enter how often they need water. You get one message a day when any of them is thirsty, and can tap *Watered* right in it. Under *Plants* in the menu, everyone at home can see which one is next. If you have a moisture sensor in the pot, choose it on the plant to be told when the soil is too dry.
+🪴 **Plants.** Place your plants on the plan, tap them, and enter how often they need water. You get one message a day when any of them is thirsty, and can tap *Watered* right in it. Under *Plants* in the menu, everyone at home can see which one is next. If you have a moisture sensor in the pot, choose it on the plant to be told when the soil is too dry. You can also enter how often they need feeding and repotting. Feeding is only due in spring and summer.
 
 🥶 **Risk of frost.** If a room is below 3 °C for half an hour, you get a message before the pipes freeze. It needs a thermostat or a temperature sensor in the room. You choose the limit.
 
@@ -123,7 +123,7 @@ Tap ✨ at the top. The menu is the same in all seven apps and only shows what y
 - 💰 **Saved.** What the apps have saved you this month and this year. Estimates are marked.
 - 🔔 **Notifications.** Quiet at night, wait until I'm home, and several messages gathered into one. Smoke, water, timers and other urgent things always get through.
 - 🔎 **Search everything.** Type *drill*, for example, and it looks through all your Mate apps at once.
-- 📅 **The week ahead.** Bins, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
+- 📅 **The week ahead.** Bins, appointments, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
 - ↩️ **Undo.** When you delete something, a button right afterwards puts it back.
 - 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
 - 💾 **Backup of all apps.** One tap gives you one file with everything from all your Mate apps, including photos, receipts and 3D models. When you import it again, you first see what is in it and choose which apps to use it for. Passwords and keys are not included. Keep the file where only you can get to it.
