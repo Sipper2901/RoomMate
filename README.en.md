@@ -41,6 +41,8 @@
 
 🔧 **Shuts off the water by itself.** If you have a smart valve, choose it on the water valve. When there is water on the floor, you can close it with one tap in the message, or let RoomMate do it by itself (turn it on under *Alerts*). It checks that the valve really closed and never opens it again. If the valve is a switch, *off* must mean closed.
 
+🪴 **Plants.** Place your plants on the plan, tap them, and enter how often they need water. You get one message a day when any of them is thirsty, and can tap *Watered* right in it. Under *Plants* in the menu, everyone at home can see which one is next. If you have a moisture sensor in the pot, choose it on the plant to be told when the soil is too dry.
+
 🥶 **Risk of frost.** If a room is below 3 °C for half an hour, you get a message before the pipes freeze. It needs a thermostat or a temperature sensor in the room. You choose the limit.
 
 🚪 **When the last one leaves.** If something is open, unlocked or on five minutes later, you get a message and can shut down with one tap.

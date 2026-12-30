@@ -103,6 +103,10 @@ def check_plan(plan: Any) -> dict[str, Any]:
                 raise PlanError("colour must be like #aabbcc")
             if "model" in item and not MODEL_ID.match(item["model"]):
                 raise PlanError("unknown model")
+            for key, top in (("water", 365), ("dry", 90)):  # hvornår en plante skal have vand
+                value = item.get(key, 1)
+                if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= top:
+                    raise PlanError(f"{key} must be a whole number")
             if not isinstance(item.get("planned", False), bool):
                 raise PlanError("planned must be true or false")
         for opening in floor["openings"]:

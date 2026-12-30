@@ -41,6 +41,8 @@
 
 🔧 **Lukker selv for vandet.** Har du en smart ventil, så vælg den på stophanen. Er der vand på gulvet, kan du lukke med ét tryk i beskeden, eller lade RoomMate gøre det selv (slå det til under *Beskeder*). Den ser efter, om ventilen også lukkede, og åbner aldrig selv igen. Er ventilen en kontakt, skal *slukket* betyde lukket.
 
+🪴 **Planterne.** Sæt dine planter ind på tegningen, tryk på dem, og skriv, hvor tit de skal have vand. Så får du én besked om dagen, når nogen trænger, og kan trykke *Vandet* direkte i den. Under *Planter* i menuen ser alle i huset, hvem der står for tur. Har du en fugtmåler i potten, så vælg den på planten, og få besked, når jorden er for tør.
+
 🥶 **Frostfare.** Er der under 3 °C i et rum i en halv time, får du besked, før rørene fryser. Kræver en termostat eller temperaturføler i rummet. Du vælger selv grænsen.
 
 🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.

@@ -22,9 +22,10 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import post
+from . import mates, post
 from .const import DOMAIN
 from .house import DANGER, OPEN, House
+from .plants import Plants
 
 _LOGGER = logging.getLogger(__name__)
 STEP = timedelta(seconds=30)
@@ -32,12 +33,14 @@ PHONE = re.compile(r"^mobile_app_[a-z0-9_]{1,80}\Z")
 CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z")
 SHUT = "ROOMMATE_GOOD_NIGHT"
 CUT = "ROOMMATE_CLOSE_WATER "  # og ventilerne
+WATERED = "ROOMMATE_WATERED "  # og planterne
 CHECK = 60  # sekunder, en ventil har til at lukke
 DEFAULTS: dict[str, Any] = {
     "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
     "damp": 70,  # procent fugt i et rum. 0 = sig ikke til
     "air": 1400,  # CO₂ i et rum. 0 = sig ikke til
     "frost": 3,  # grader i et rum. 0 = sig ikke til
+    "plants": "09:00",  # planter, der skal have vand. Tom = sig ikke til
     "shut": False,  # luk selv for vandet, når der er vand på gulvet
 }  # fmt: skip
 URGENT = {"ttl": 0, "priority": "high", "push": {"interruption-level": "time-sensitive"}}
@@ -73,6 +76,12 @@ SAY = {
         "It's only {v} °C. Water pipes can freeze and burst. Turn up the heating, or shut off the "
         "water.",
     ),
+    "plants": ("Planterne trænger til vand", "The plants need water"),
+    "plants1": ("{x} trænger til vand", "{x} needs water"),
+    "plant": ("En plante", "A plant"),
+    "palm": ("Palmen", "The palm"),
+    "cactus": ("Kaktussen", "The cactus"),
+    "watered": ("Vandet", "Watered"),
     "closing": ("RoomMate lukker for vandet.", "RoomMate is shutting off the water."),
     "close": ("Luk for vandet", "Shut off the water"),
     "is_closed": ("Der er lukket for vandet", "The water is shut off"),
@@ -107,6 +116,7 @@ def clean(data: Any) -> dict[str, Any]:
     data = data if isinstance(data, dict) else {}
     phones = data.get("phones")
     night, damp = data.get("night"), data.get("damp", DEFAULTS["damp"])
+    plants = data.get("plants", DEFAULTS["plants"])
     air, frost = data.get("air", DEFAULTS["air"]), data.get("frost", DEFAULTS["frost"])
     return {
         "phones": [p for p in (phones if isinstance(phones, list) else []) if PHONE.match(str(p))][
@@ -120,6 +130,7 @@ def clean(data: Any) -> dict[str, Any]:
         "damp": int(damp) if damp in DAMP else DEFAULTS["damp"],
         "air": int(air) if air in CO2 else DEFAULTS["air"],
         "frost": int(frost) if frost in FROST else DEFAULTS["frost"],
+        "plants": plants if isinstance(plants, str) and CLOCK.match(plants) else "",
         "shut": data.get("shut") is True,
     }
 
@@ -130,6 +141,8 @@ class Guard:
     def __init__(self, hass: HomeAssistant, house: House) -> None:
         self.hass = hass
         self.house = house
+        self.plants = Plants(hass, house)
+        self.tell: Callable[[], None] = lambda: None  # når andre planter trænger
         self.settings = dict(DEFAULTS)
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.guard")
         self._watched: set[str] = set()
@@ -146,6 +159,7 @@ class Guard:
 
     async def load(self) -> None:
         self.settings = clean(await self._store.async_load())
+        await self.plants.load()
         self._last = dt_util.now()
         self._stops = [
             async_track_time_interval(self.hass, self._tick, STEP),
@@ -256,6 +270,7 @@ class Guard:
         self._last = now
         self.watch()
         self._look(now)
+        await self.look_plants()
         if not self.settings["phones"]:
             return
         if any(self.settings[k] for k in ("odd", "damp", "air", "frost")):
@@ -264,8 +279,41 @@ class Guard:
             self._check_empty(now)
         if self.settings["open"]:
             self._check_open(now)
-        if self.settings["night"] and self._passed(last, now):
+        if self.settings["night"] and self._passed("night", last, now):
             self._check_night()
+        if self.settings["plants"] and self._passed("plants", last, now):
+            self._check_plants()
+
+    async def look_plants(self) -> None:
+        if await self.plants.look():
+            self.tell()
+            mates.news(self.hass, DOMAIN)
+
+    async def water(self, ids: list[str], undo: bool = False) -> None:
+        """Planterne har fået vand. Er der ikke flere, der trænger, forsvinder beskeden."""
+        before = self.plants.dry
+        await self.plants.water(ids, undo)
+        await self.look_plants()
+        if before and not self.plants.dry:
+            self._post({"message": "clear_notification", "data": {"tag": "roommate-plants"}})
+
+    def _plant(self, row: dict[str, Any]) -> str:
+        return row["name"] or self.say(row["kind"])
+
+    @callback
+    def _check_plants(self) -> None:
+        """Én besked om dagen, så længe nogen trænger."""
+        if not (rows := [r for r in self.plants.rows() if r["due"]]):
+            return
+        lines = []
+        for row in rows:
+            facts = [self._plant(row), row["room"]]
+            if row["moisture"] is not None:
+                facts.append(f"{round(row['moisture'])} %")
+            lines.append(" · ".join(filter(None, facts)))
+        ids = ",".join(r["id"] for r in rows[:30])
+        actions = {"actions": [{"action": WATERED + ids, "title": self.say("watered")}]}
+        self._send(self.say("plants"), "\n".join(lines), "plants", actions, level="normal")
 
     @callback
     def _look(self, now: datetime) -> None:
@@ -328,8 +376,8 @@ class Guard:
         self._home = False
         self._remind("empty")
 
-    def _passed(self, last: datetime, now: datetime) -> bool:
-        hour, minute = map(int, self.settings["night"].split(":"))
+    def _passed(self, key: str, last: datetime, now: datetime) -> bool:
+        hour, minute = map(int, self.settings[key].split(":"))
         at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         return last < at <= now and now - last < timedelta(minutes=5)
 
@@ -373,6 +421,11 @@ class Guard:
             icon, level = icons.get(kind, ("⚠️", "now"))
             row = {"id": f"odd-{key}", "icon": icon, "text": self.say(kind, x=name)}
             rows.append({**row, "level": level, "url": "/roommate", "entities": [key]})
+        if dry := [r for r in self.plants.rows() if r["due"]]:
+            one = self.say("plants1", x=self._plant(dry[0]))
+            text = one if len(dry) == 1 else self.say("plants")
+            row = {"id": "plants", "icon": "🪴", "text": text[:1].upper() + text[1:]}
+            rows.append({**row, "level": "today", "url": "/roommate"})
         return rows
 
     def for_night(self) -> list[dict[str, str]]:
@@ -417,6 +470,8 @@ class Guard:
         action = str(event.data.get("action") or "")
         if action == SHUT:
             await self.house.shut_down()
+        elif action.startswith(WATERED):
+            await self.water(action.removeprefix(WATERED).split(","))
         elif action.startswith(CUT):
             # Kun ventiler, der er tegnet ind som stophane
             drawn = {i.get("entity") for f in self.house.floors() for i in f["items"]

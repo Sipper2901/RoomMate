@@ -44,7 +44,7 @@ class Base extends HTMLElement {
     const fix = this.fixed(), by = (x) => L.find((h) => h.id === x) || L.find((h) => h.name.toLowerCase() === String(x).toLowerCase());
     let last = this.want; if (!last) try { last = localStorage.getItem("roommate-home"); } catch { /* ingen lagerplads */ }
     const h = fix ? by(fix) : (last && L.find((q) => q.id === last)) || L[0];
-    v.fixed = !!fix; v.missing = fix && !h ? String(fix) : null; v.trash = this.data.trash; const other = v.homeId !== h?.id; if (other && v.ed) return;
+    v.dry = this.data.dry || []; v.fixed = !!fix; v.missing = fix && !h ? String(fix) : null; v.trash = this.data.trash; const other = v.homeId !== h?.id; if (other && v.ed) return;
     v.homeId = h?.id; const s = JSON.stringify([h?.plan, h?.previous, v.missing, this.data.trash.length]);
     if (!v.ed && s !== this.seen) { this.seen = s; if (other) { v.floor = null; v.room = null; } v.homes = L; v.plan = h?.plan; } else v.homes = L;
   }

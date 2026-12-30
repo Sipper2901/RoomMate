@@ -42,6 +42,7 @@ NOT_AIR = re.compile(
     re.I,
 )
 SHUTOFFS = {"moisture": "watervalve", "gas": "gasvalve"}  # faren, og det, der hjælper mod den
+PLANTS = ("plant", "palm", "cactus")  # deres enhed måler fugt i jorden og ikke i rummet
 CLOSE = {"valve": "close_valve", "switch": "turn_off"}  # sådan lukkes en ventil
 RAIN = re.compile(r"regn|rain|\bude\b|udend|outdoor|outside", re.I)
 ELSEWHERE = re.compile(rf"{COLD.pattern}|\bude\b|udend|outdoor|outside", re.I)
@@ -189,13 +190,14 @@ class House:
     ) -> Iterable[tuple[str, set[str]]]:
         """Rummene inde i huset og enhederne i dem."""
         for floor in self.floors() if floors is None else floors:
+            soil = {i.get("entity") for i in floor["items"] if i["kind"] in PLANTS}
             for room in floor["rooms"]:
                 if room.get("outdoor") or room.get("kind") == "outdoor":
                     continue
                 here = {i["entity"] for i in floor["items"] if i.get("entity") and _inside(room, i)}
                 if area := room.get("area"):
                     here |= self.in_area(area) - set(room.get("hide") or [])
-                yield room["name"], here
+                yield room["name"], here - soil
 
     def _cold(self, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
         """Den koldeste føler i hvert rum, hvor det er ved at blive frost."""
