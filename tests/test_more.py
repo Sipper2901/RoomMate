@@ -335,7 +335,9 @@ async def test_rejse_og_godnat(hass, hass_ws_client, monkeypatch) -> None:
     mate, _, _ = await ready(hass, hass_ws_client)
     rows = mates.ask(hass, "night")["roommate"]
     assert len(rows) == len(mate.guard.summary()) and all(r["icon"] for r in rows)
-    lines = await mate.trip(True)  # uden historik kan lyset ikke spilles af
+    with monkeypatch.context() as patch:
+        patch.setattr(mate.house, "lamps", lambda _kinds=None: [])
+        lines = await mate.trip(True)  # uden lamper er der intet at tænde
     assert "couldn't start" in lines[0] and not mate.away.trip and lines[1].startswith("Remember")
 
     async def read(_lights):

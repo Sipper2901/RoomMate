@@ -136,8 +136,9 @@ def polyhaven_files(data: Any) -> tuple[str, dict[str, str]]:
         sizes = data["gltf"]
         smallest = min(sizes, key=lambda k: int(k.rstrip("k")))
         main = sizes[smallest]["gltf"]
-        parts = {name: part["url"] for name, part in (main.get("include") or {}).items()}
-        total = main.get("size", 0) + sum(p.get("size", 0) for p in main["include"].values())
+        include = main.get("include") or {}
+        parts = {name: part["url"] for name, part in include.items()}
+        total = main.get("size", 0) + sum(p.get("size", 0) for p in include.values())
         urls = [main["url"], *parts.values()]
     except (KeyError, TypeError, ValueError, AttributeError) as err:
         raise ModelError("no glTF file") from err

@@ -75,6 +75,13 @@ def test_polyhaven_only_from_its_own_server():
         library.polyhaven_files({"gltf": {"1k": {"gltf": part}}})
 
 
+@pytest.mark.parametrize("extra", [{}, {"include": None}])
+def test_polyhaven_without_other_files(extra):
+    part = {"url": f"{DL}/s.gltf", "size": 1, **extra}
+    found = library.polyhaven_files({"gltf": {"1k": {"gltf": part}}})
+    assert found == (f"{DL}/s.gltf", {})
+
+
 def test_plan_with_models_and_cameras():
     item = {"id": "t", "kind": "camera", "x": 1, "y": 1, "rot": 37, "fov": 110, "range": 8.5}
     plan = {"v": 1, "floors": [{"id": "f", "name": "1", "rooms": [], "openings": []}]}

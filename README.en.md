@@ -126,6 +126,8 @@ Tap ✨ at the top. The menu is the same in all seven apps and only shows what y
 - 📅 **The week ahead.** Bins, appointments, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
 - ↩️ **Undo.** When you delete something, a button right afterwards puts it back.
 - 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
+- 🌙 **Good night.** The last things before bed: what is open or switched on, what happens tomorrow, and what needs to come out of the freezer.
+- 🩺 **Health check.** One tap shows whether all your apps are well and what you can do if something isn't. If an app can't save or fetch data for a day, you're told on the phone you choose.
 - 💾 **Backup of all apps.** One tap gives you one file with everything from all your Mate apps, including photos, receipts and 3D models. When you import it again, you first see what is in it and choose which apps to use it for. Passwords and keys are not included. Keep the file where only you can get to it.
 - 🗓️ **Automatic backup.** Switch it on, and a backup is saved every week in the folder `mates_backup` next to your configuration. The four newest are kept. Tap *Try* to see whether one works without changing anything. Download a copy to your computer now and then, because the folder is on the same disk.
 
@@ -216,7 +218,7 @@ It works with Roborock and with robots whose map is in Home Assistant as an imag
 
 ## Vacation lights
 
-Turn on **Vacation lights** under **⋯**, or use the switch *RoomMate Vacation lights* in an automation. RoomMate remembers when the lights were on during the past week and repeats it, a few minutes off. Nothing happens until every person in Home Assistant has left, and it stops when the first one is back. With less than a week of history, the days there are get repeated. It needs at least one day.
+Turn on **Vacation lights** under **⋯**, or use the switch *RoomMate Vacation lights* in an automation. RoomMate remembers when the lights were on during the past week and repeats it, a few minutes off. Nothing happens until every person in Home Assistant has left, and it stops when the first one is back. With less than a week of history, the days there are get repeated. With none at all, RoomMate makes an ordinary evening: the living room turns on when it gets dark, and the bedroom turns off last. Lamps on a smart plug are included too when they are drawn as a lamp.
 
 ## Messages on your phone
 
