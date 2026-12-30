@@ -39,6 +39,10 @@
 
 🚰 **Luk hurtigt for vand, gas og strøm.** Sæt stophane, gashane og eltavle ind på tegningen, og skriv, hvor de sidder. Så finder alle dem med ét tryk under *Find min ting*. Er der vand på gulvet eller gas i luften, står stedet også i beskeden.
 
+🔧 **Lukker selv for vandet.** Har du en smart ventil, så vælg den på stophanen. Er der vand på gulvet, kan du lukke med ét tryk i beskeden, eller lade RoomMate gøre det selv (slå det til under *Beskeder*). Den ser efter, om ventilen også lukkede, og åbner aldrig selv igen. Er ventilen en kontakt, skal *slukket* betyde lukket.
+
+🥶 **Frostfare.** Er der under 3 °C i et rum i en halv time, får du besked, før rørene fryser. Kræver en termostat eller temperaturføler i rummet. Du vælger selv grænsen.
+
 🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.
 
 📄 **Forsikringsliste.** Alt af værdi rum for rum med pris, serienummer og billeder fra [FixMate](https://github.com/Sipper2901/FixMate). Print listen, eller hent den til et regneark.

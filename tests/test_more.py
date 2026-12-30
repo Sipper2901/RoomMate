@@ -164,6 +164,105 @@ async def test_hvor_der_skal_lukkes(hass, hass_ws_client) -> None:
     assert sent[1].data["message"] == "Vandføler"
 
 
+async def test_luk_selv_for_vandet(hass, hass_ws_client, freezer) -> None:
+    hass.config.language = "da"
+    more = [("binary_sensor.vand", "sensor"), ("binary_sensor.regn", "sensor")]
+    mate, _, _ = await ready(hass, hass_ws_client, more)
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+    closed = async_mock_service(hass, "valve", "close_valve")
+    off = async_mock_service(hass, "switch", "turn_off")
+
+    def wet(value, name="vand"):
+        data = {"device_class": "moisture", "friendly_name": name.capitalize()}
+        hass.states.async_set(f"binary_sensor.{name}", value, data)
+
+    wet("off")
+    wet("off", "regn")
+    hass.states.async_set("valve.vand", "open", {"friendly_name": "Stophane"})
+    hass.states.async_set("switch.vand", "on")
+    floor = next(iter(mate.house.floors()))
+    for n, entity in enumerate(("valve.vand", "switch.vand", "light.stue", None)):
+        valve = {"id": f"v{n}", "kind": "watervalve", "x": 90, "y": 1}
+        floor["items"].append({**valve, **({"entity": entity} if entity else {})})
+    await mate.guard.change({"phones": ["mobile_app_a"]})
+    wet("on")
+    await hass.async_block_till_done()
+    assert not closed  # først når man trykker
+    [action] = sent[0].data["data"]["actions"]
+    assert action["title"] == "Luk for vandet"
+    for bad in ("ROOMMATE_CLOSE_WATER switch.andet", "ROOMMATE_CLOSE_WATER", None):
+        hass.bus.async_fire("mobile_app_notification_action", {"action": bad})
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action["action"]})
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in (*closed, *off)] == ["valve.vand", "switch.vand"]
+    hass.states.async_set("switch.vand", "off")  # men ventilen sidder fast
+    await later(hass, freezer, 2)
+    assert sent[-1].data["title"] == "Vandet kunne ikke lukkes"
+    assert sent[-1].data["message"] == "Luk selv for det nu: Stophane"
+
+    # Helt af sig selv, også uden besked om fare. En regnføler lukker ikke for noget
+    await mate.guard.change({"phones": ["mobile_app_a"], "danger": False, "shut": True})
+    wet("on", "regn")
+    wet("off")
+    await hass.async_block_till_done()
+    assert len(closed) == 1
+    wet("on")
+    await hass.async_block_till_done()
+    assert len(closed) == 2 and len(sent) == 2
+    hass.states.async_set("valve.vand", "closed", {"friendly_name": "Stophane"})
+    await later(hass, freezer, 2)
+    assert sent[-1].data["title"] == "Der er lukket for vandet"
+    # Er huset væk, inden der er set efter, sker der ikke mere
+    wet("off")
+    await hass.async_block_till_done()
+    wet("on")
+    await hass.async_block_till_done()
+    count = len(sent)
+    mate.guard.stop()
+    await later(hass, freezer, 2)
+    assert len(sent) == count
+    assert clean({})["shut"] is clean({"shut": "ja"})["shut"] is False
+
+
+async def test_frostfare(hass, hass_ws_client, freezer) -> None:
+    hass.config.language = "da"
+    names = ("sensor.temp", "sensor.dugpunkt", "sensor.fryser", "climate.stue")
+    mate, _, _ = await ready(hass, hass_ws_client, [(n, "sensor") for n in names])
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+
+    def cold(value, unit="°C", name="temp"):
+        kind = {"device_class": "temperature", "unit_of_measurement": unit}
+        hass.states.async_set(f"sensor.{name}", value, kind)
+
+    cold("8")
+    cold("-4", name="dugpunkt")
+    cold("-20", name="fryser")
+    hass.states.async_set("climate.stue", "off", {"current_temperature": 7})
+    await mate.guard.change({"phones": ["mobile_app_a"], "open": False, "odd": False})
+    await later(hass, freezer, 40)
+    assert not sent
+    cold("35.6", "°F")  # 2 grader
+    await later(hass, freezer, 28)
+    assert not sent
+    await later(hass, freezer, 4)
+    assert [c.data["title"] for c in sent] == ["Frostfare: Stue"]
+    assert sent[0].data["message"].startswith("Der er kun 2,0 °C.")
+    assert [(r["icon"], r["level"]) for r in mate.guard.for_today()] == [("🥶", "now")]
+    cold("3.5")
+    await later(hass, freezer, 1)
+    assert len(sent) == 1
+    cold("4.5")
+    await later(hass, freezer, 1)
+    assert sent[1].data["message"] == "clear_notification"
+    for value in ("nan", "inf", "-99", "vrøvl", "unavailable"):
+        cold(value)
+        assert mate.house.degrees("sensor.temp") is None
+    cold("20")
+    hass.states.async_set("climate.stue", "off", {"current_temperature": 1.5})
+    assert mate.house.odd(frost=3) == {"climate.stue": ("frost", "Stue", 30)}
+    assert [clean({"frost": f})["frost"] for f in (0, 7, 4, None, [3])] == [0, 7, 3, 3, 3]
+
+
 async def test_foelere_i_rummets_omraade_taeller_med(hass, hass_ws_client) -> None:
     mate, _, _ = await ready(hass, hass_ws_client, [])
     entry = MockConfigEntry(domain="test")
