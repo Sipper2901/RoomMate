@@ -34,5 +34,10 @@ test("en bordlampe står oven på bordet, og højden kan sættes selv", () => {
 test("danske søgeord bliver til engelske, og mærket bliver stående", () => { assert.equal(english("IKEA reol"), "ikea bookshelf"); assert.equal(english("sort lædersofa"), "black leather sofa"); assert.equal(english("Sonos"), "sonos"); });
 test("modeller i centimeter og millimeter får rigtig størrelse", () => {
   assert.equal(fitModel("sofa", { x: 210, y: 80, z: 90 }).w, 2.1); assert.equal(fitModel("shelf", { x: 0.8, y: 2.02, z: 0.28 }).w, 0.8); assert.equal(fitModel("sofa", { x: 2280, y: 800, z: 950 }).w, 2.28);
-  assert.ok(fitModel("sofa", { x: 0.002, y: 0.001, z: 0.001 }).w > 1); assert.equal(guess("PlayStation 5 console"), "console"); assert.equal(guess("noget andet"), "model");
+  assert.ok(fitModel("sofa", { x: 0.002, y: 0.001, z: 0.001 }).w > 1); assert.equal(guess("PlayStation 5 console"), "console"); assert.equal(guess("noget andet"), "model"); for (const [n, k] of [["Bosch dishwasher", "dishwasher"], ["Washing machine", "washer"], ["Desktop computer", "computer"], ["Orange lamp", "lamp"], ["Office desk", "desk"]]) assert.equal(guess(n), k, n);
+});
+test("en blender er ikke en 3D-printer", async () => {
+  const { areaInfo } = await import("../src/ha.js"), kind = (name, id) => areaInfo({ entities: { [id]: { area_id: "k" } }, devices: {}, states: { [id]: { state: "on", attributes: { friendly_name: name } } } }, "k").things[0]?.kind;
+  assert.equal(kind("Blender", "switch.blender"), undefined); assert.equal(kind("Kalender", "switch.kalender"), undefined);
+  assert.equal(kind("Ender 3", "switch.a"), "printer3d"); assert.equal(kind("Stik", "switch.ender_3"), "printer3d"); assert.equal(kind("Opvaskemaskine", "switch.b"), "dishwasher");
 });

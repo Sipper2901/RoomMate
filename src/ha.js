@@ -38,7 +38,7 @@ export function areaInfo(hass, id) {
     if (d === "media_player") kind = a.device_class === "tv" || /\btv\b|fjernsyn|projektor|projector/.test(nm) ? "tv" : /soundbar/.test(nm) ? "soundbar" : /playstation|xbox|\bps[45]\b/.test(nm) ? "console" : "speaker";
     else if (d === "vacuum") kind = "vacuum"; else if (d === "camera") kind = "camera"; else if (d === "lawn_mower") kind = "mower"; else if (d === "fan") kind = /luftrens|purifier/.test(nm) ? "airpurifier" : "fan";
     else if (d === "climate") kind = /varmepumpe|heat.?pump/.test(nm) ? "heatpump" : /klima|air.?con|\bac\b/.test(nm) ? "aircon" : "radiator";
-    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /tørretumbler|dryer/.test(nm) ? "dryer" : /vaskemaskine|washer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|creality|ender/.test(nm) ? "printer3d" : /printer/.test(nm) ? "printer" : null;
+    else if (d === "switch" || d === "sensor") kind = /opvaske|dishwasher/.test(nm) ? "dishwasher" : /tørretumbler|dryer/.test(nm) ? "dryer" : /vaskemaskine|washer/.test(nm) ? "washer" : /3d.?print|prusa|bambu|creality|(^|[^a-zæøå])ender([^a-zæøå]|$)/.test(nm) ? "printer3d" : /printer/.test(nm) ? "printer" : null;
     if (!kind || info.things.some((t) => t.kind === kind && ["tv", "vacuum", "mower", "dishwasher", "washer", "dryer", "printer", "printer3d"].includes(kind))) continue;
     seen.add(dev); info.things.push({ kind, entity: e });
   }
