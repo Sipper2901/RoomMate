@@ -185,7 +185,7 @@ class House:
             out[entity_id] = ("frost", name, FROST_MIN)
         return out
 
-    def _rooms(
+    def rooms(
         self, floors: Iterable[dict[str, Any]] | None = None
     ) -> Iterable[tuple[str, set[str]]]:
         """Rummene inde i huset og enhederne i dem."""
@@ -201,7 +201,7 @@ class House:
 
     def _cold(self, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
         """Den koldeste føler i hvert rum, hvor det er ved at blive frost."""
-        for name, here in self._rooms():
+        for name, here in self.rooms():
             cold = {}
             for entity_id in sorted(here):
                 value = self.degrees(entity_id)
@@ -236,7 +236,7 @@ class House:
 
     def _air(self, kind: str, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
         """Én føler for hvert rum med dårlig luft. Det er den samme, så længe det varer."""
-        for name, here in self._rooms():
+        for name, here in self.rooms():
             bad = {}
             for entity_id in sorted(here):
                 value = self.reading(entity_id, kind)
@@ -244,6 +244,17 @@ class House:
                     bad[entity_id] = value
             if bad:
                 yield max(bad, key=lambda e: (e in known, bad[e])), name
+
+    def humid(self, entity_id: str) -> bool:
+        """Måler den fugten i rummet? Den må gerne være væk lige nu."""
+        state = self.hass.states.get(entity_id)
+        return (
+            state is not None
+            and state.domain == "sensor"
+            and state.attributes.get("device_class") == AIR["damp"][0]
+            and self._shown(entity_id)
+            and not ELSEWHERE.search(f"{state.name} {entity_id}".replace("_", " "))
+        )
 
     def reading(self, entity_id: str, kind: str) -> float | None:
         """Fugten i procent eller CO₂ i ppm. None = det er ikke det, føleren måler."""
@@ -285,7 +296,7 @@ class House:
         out = []
         for home in self.homes():
             floors = home["plan"]["floors"]
-            if not any(sensor in here for _, here in self._rooms(floors)):
+            if not any(sensor in here for _, here in self.rooms(floors)):
                 continue
             for item in (i for f in floors for i in f["items"]):
                 entity_id = item.get("entity") or ""

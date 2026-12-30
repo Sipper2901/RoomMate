@@ -1,6 +1,6 @@
 """Planterne: hvornår skal de have vand, og hvem får det at vide?"""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from homeassistant.util import dt as dt_util
@@ -11,7 +11,7 @@ from test_integration import _call
 from custom_components.roommate.guard import WATERED
 from custom_components.roommate.guard import clean as settings
 from custom_components.roommate.plan import PlanError, check_plan
-from custom_components.roommate.plants import clean
+from custom_components.roommate.plants import DAYS, clean, months_on
 
 
 def green(**more):
@@ -87,13 +87,72 @@ async def test_plants_that_need_water(hass, home, freezer):  # noqa: F811
 
 
 def test_plants_are_checked():
-    for bad in ({"water": 0}, {"water": 400}, {"dry": 1.5}, {"dry": True}, {"water": "7"}):
+    for bad in (
+        {"water": 0},
+        {"water": 400},
+        {"dry": 1.5},
+        {"feed": 0},
+        {"pot": 121},
+        {"dry": True},
+        {"water": "7"},
+    ):
         with pytest.raises(PlanError):
             check_plan(green(**bad))
     check_plan(green(water=3))
     today = dt_util.now().date().isoformat()
     assert clean({"a": {"start": "x", "day": "2999-01-01"}, "b": 1, "": {}}) == {
-        "a": {"start": today, "day": today, "was": None}
+        "a": {**dict.fromkeys(DAYS), "start": today, "day": today}
     }
     assert clean(None) == {} == clean([1])
     assert settings({})["plants"] == "09:00" and settings({"plants": "25:00"})["plants"] == ""
+
+
+async def test_feeding_and_repotting(hass, home, freezer):  # noqa: F811
+    guard = home.runtime_data.guard
+    start = dt_util.now().replace(year=2027, month=8, day=1, hour=8, minute=58, second=0)
+    freezer.move_to(start)
+    guard._last = dt_util.now()
+    sent = async_mock_service(hass, "notify", "mobile_app_min")
+    quiet = {"phones": ["mobile_app_min"], "open": False, "odd": False, "empty": False}
+    await guard.change(quiet)
+    house = plan()
+    house["floors"][0]["items"].append(
+        {"id": "p1", "kind": "plant", "x": 1, "y": 2, "name": "Monstera", "feed": 14, "pot": 1}
+    )
+    assert (await _call(home.ws, 3, "save", home="main", plan=house))[0]["success"]
+    msg, _ = await _call(home.ws, 4, "plants", watered=["p1"], care="pot")
+    assert msg["result"]["rows"][0]["care"]["pot"]["done"]
+    msg, _ = await _call(home.ws, 5, "plants", watered=["p1"], care="pot", undo=True)
+    care = msg["result"]["rows"][0]["care"]
+    assert (care["feed"]["left"], care["pot"]["left"]) == (14, 31)
+
+    # Femten dage efter: gødning. Der er gået en dag over, så beskeden kommer først om en uge
+    freezer.move_to(start + timedelta(days=15))
+    guard._last = dt_util.now()
+    await later(hass, freezer, minutes=3)
+    assert guard.for_today()[-1]["text"] == "Monstera skal have gødning" and not sent
+    freezer.move_to(start + timedelta(days=21))
+    guard._last = dt_util.now()
+    await later(hass, freezer, minutes=3)
+    assert sent[-1].data["message"] == "Monstera skal have gødning · Stue"
+    action = sent[-1].data["data"]["actions"][0]
+    assert action["title"] == "Gødet"
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action["action"]})
+    await hass.async_block_till_done()
+    assert guard.plants.rows()[0]["care"]["feed"]["done"] and not guard.for_today()
+
+    # Om vinteren hviler planten, men en ny potte bliver husket
+    freezer.move_to(start.replace(month=12))
+    care = guard.plants.rows()[0]["care"]
+    assert care["feed"]["rest"] and not care["feed"]["due"] and care["pot"]["due"]
+    await guard.water(["p1"], care="pot")
+    assert guard.plants.rows()[0]["care"]["pot"]["done"]
+    await guard.water(["p1"], True, "pot")
+    assert guard.plants.rows()[0]["care"]["pot"]["due"]
+    hass.config.latitude = -33.0
+    assert guard.plants.rows()[0]["care"]["feed"]["due"]
+
+
+def test_months():
+    assert months_on(date(2027, 1, 31), 1) == date(2027, 2, 28)
+    assert months_on(date(2027, 12, 15), 24) == date(2029, 12, 15)

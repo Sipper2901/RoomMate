@@ -641,18 +641,19 @@ def ws_insurance(
         vol.Required("type"): "roommate/homes/plants",
         vol.Optional("watered"): vol.All([str], vol.Length(max=200)),
         vol.Optional("undo", default=False): bool,
+        vol.Optional("care", default="water"): vol.In(("water", "feed", "pot")),
     }
 )
 @websocket_api.async_response
 async def ws_plants(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Hvilke planter trænger til vand? Alle i huset må sige, at de har vandet."""
+    """Hvilke planter skal passes? Alle i huset må sige, at de har gjort det."""
     if (room_mate := _loaded(hass)) is None:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "RoomMate is not set up")
         return
     if "watered" in msg:
-        await room_mate.guard.water(msg["watered"], msg["undo"])
+        await room_mate.guard.water(msg["watered"], msg["undo"], msg["care"])
     connection.send_result(msg["id"], {"rows": room_mate.guard.plants.rows()})
 
 
