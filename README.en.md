@@ -33,6 +33,12 @@
 
 ❄️ **Something is different.** Get a message when the fridge or freezer is left open, when the freezer is too warm, or when the heating is on with a window open.
 
+💧 **Too humid.** If a room is above 70% humidity for three hours, you get a message so you can air it before mould forms. A shower doesn't count, as it's gone before then. It needs a humidity sensor in the room. You choose the limit.
+
+🪟 **Open a window.** If a room has too much CO₂ for 20 minutes, you get a message. It needs a CO₂ sensor in the room. You choose the limit.
+
+🚰 **Shut off water, gas and power quickly.** Place the main valves and the fuse box on the plan, and write where they are. Everyone can then find them with one tap under *Find my thing*. If there is water on the floor or gas in the air, the message also tells you where to go.
+
 🚪 **When the last one leaves.** If something is open, unlocked or on five minutes later, you get a message and can shut down with one tap.
 
 📄 **Insurance list.** Everything of value, room by room, with price, serial number and pictures from [FixMate](https://github.com/Sipper2901/FixMate). Print the list or download it for a spreadsheet.

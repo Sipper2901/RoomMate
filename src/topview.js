@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { furniture } from "./furniture.js";
 import { furnish, isGlass, reflections } from "./material.js";
 import { bounds, LAMPS, restY } from "./plan.js";
-const SKIP = new Set([...LAMPS, "camera", "sensor", "plug", "hood"]);
+const SKIP = new Set([...LAMPS, "camera", "sensor", "plug", "hood", "watervalve", "gasvalve", "fusebox"]);
 export async function topViews(plan, model) {
   const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), env = reflections(gl), out = []; gl.toneMapping = THREE.NoToneMapping;
   try {

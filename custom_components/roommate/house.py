@@ -24,7 +24,11 @@ FREEZER = re.compile(r"frys|freez", re.I)
 WARM_FREEZER = -12  # grader. Så er maden ved at tø op
 FRIDGE_MIN, FREEZER_MIN, HEAT_MIN = 3, 30, 10  # minutter, før det er værd at sige
 DAMP_MIN = 180  # et bad eller en gryde på komfuret er væk igen efter et par timer
-DAMP_EDGE = 3  # procent under grænsen, før det er ovre, så den ikke hopper frem og tilbage
+AIR_MIN = 20
+# Det, luften bliver målt på: føleren, hvor langt under grænsen den skal, før det er ovre, så den
+# ikke hopper frem og tilbage, og det højeste, der kan være rigtigt
+AIR = {"damp": ("humidity", 3, 100), "air": ("carbon_dioxide", 100, 40_000)}
+SHUTOFFS = {"moisture": "watervalve", "gas": "gasvalve"}  # faren, og det, der hjælper mod den
 ELSEWHERE = re.compile(rf"{COLD.pattern}|\bude\b|udend|outdoor|outside", re.I)
 
 
@@ -136,12 +140,14 @@ class House:
         return out
 
     @callback
-    def odd(self, damp: float = 0, known: Iterable[str] = ()) -> dict[str, tuple[str, str, float]]:
+    def odd(
+        self, damp: float = 0, known: Iterable[str] = (), air: float = 0
+    ) -> dict[str, tuple[str, str, float]]:
         """Det, der er anderledes end det plejer: {id: (slags, navn, minutter før vi siger til)}
 
         En køleskabsdør, der står åben, en fryser, der er for varm, varme, der er tændt i et rum
-        med åbent vindue, og rum med mere fugt end damp procent. known er det, der også var
-        anderledes sidst."""
+        med åbent vindue, og rum med mere fugt end damp procent eller mere CO₂ end air.
+        known er det, der også var anderledes sidst."""
         out: dict[str, tuple[str, str, float]] = {}
         for entity_id, room in self.places().items():
             state = self.hass.states.get(entity_id)
@@ -155,12 +161,13 @@ class House:
                     out[entity_id] = ("thaw", str(state.name), FREEZER_MIN)
             elif state.domain == "climate" and _heats(state) and self._windows(entity_id, room):
                 out[entity_id] = ("window", room or str(state.name), HEAT_MIN)
-        for entity_id, name in self._damp(damp, set(known)) if damp else ():
-            out[entity_id] = ("damp", name, DAMP_MIN)
+        for kind, limit, minutes in (("damp", damp, DAMP_MIN), ("air", air, AIR_MIN)):
+            for entity_id, name in self._air(kind, limit, set(known)) if limit else ():
+                out[entity_id] = (kind, name, minutes)
         return out
 
-    def _damp(self, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
-        """Én føler for hvert fugtigt rum. Det er den samme, så længe det er fugtigt."""
+    def _air(self, kind: str, limit: float, known: set[str]) -> Iterable[tuple[str, str]]:
+        """Én føler for hvert rum med dårlig luft. Det er den samme, så længe det varer."""
         for floor in self.floors():
             for room in floor["rooms"]:
                 if room.get("outdoor") or room.get("kind") == "outdoor":
@@ -168,20 +175,21 @@ class House:
                 here = {i["entity"] for i in floor["items"] if i.get("entity") and _inside(room, i)}
                 if area := room.get("area"):
                     here |= self.in_area(area) - set(room.get("hide") or [])
-                wet = {}
+                bad = {}
                 for entity_id in sorted(here):
-                    value = self.humidity(entity_id)
-                    if value is not None and value > limit - DAMP_EDGE * (entity_id in known):
-                        wet[entity_id] = value
-                if wet:
-                    yield max(wet, key=lambda e: (e in known, wet[e])), room["name"]
+                    value = self.reading(entity_id, kind)
+                    if value is not None and value > limit - AIR[kind][1] * (entity_id in known):
+                        bad[entity_id] = value
+                if bad:
+                    yield max(bad, key=lambda e: (e in known, bad[e])), room["name"]
 
-    def humidity(self, entity_id: str) -> float | None:
-        """Fugten i rummet i procent. None = det er ikke det, føleren måler."""
+    def reading(self, entity_id: str, kind: str) -> float | None:
+        """Fugten i procent eller CO₂ i ppm. None = det er ikke det, føleren måler."""
         state = self.hass.states.get(entity_id)
         if state is None or state.domain != "sensor" or not self._shown(entity_id):
             return None
-        if state.attributes.get("device_class") != "humidity":
+        device_class, _, most = AIR[kind]
+        if state.attributes.get("device_class") != device_class:
             return None
         if ELSEWHERE.search(f"{state.name} {entity_id}".replace("_", " ")):
             return None
@@ -189,7 +197,20 @@ class House:
             value = float(state.state)
         except ValueError:
             return None
-        return value if 0 <= value <= 100 else None
+        return value if 0 <= value <= most else None
+
+    @callback
+    def shutoffs(self, danger: str) -> list[str]:
+        """Hvor der skal lukkes for det, der er galt: "Bryggers (bag lågen)"."""
+        out = []
+        for floor in self.floors():
+            for item in floor["items"]:
+                if danger in SHUTOFFS and item["kind"] == SHUTOFFS[danger]:
+                    room = next((r["name"] for r in floor["rooms"] if _inside(r, item)), "")
+                    note = item.get("name") or ""
+                    if text := f"{room} ({note})" if room and note else room or note:
+                        out.append(text)
+        return out
 
     def _celsius(self, state: Any) -> float | None:
         unit = state.attributes.get("unit_of_measurement")

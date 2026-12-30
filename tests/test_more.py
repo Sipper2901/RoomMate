@@ -110,11 +110,58 @@ async def test_for_fugtigt(hass, hass_ws_client, freezer) -> None:
     assert sent[1].data["message"] == "clear_notification" and not mate.guard.for_today()
     for value in ("nan", "inf", "-5", "101", "vrøvl", ""):
         air(value)
-        assert mate.house.humidity("sensor.fugt") is None
+        assert mate.house.reading("sensor.fugt", "damp") is None
     air("99")
     await mate.guard.change({"phones": ["mobile_app_a"], "open": False, "damp": 0})
     await later(hass, freezer, 200)
     assert len(sent) == 2 and not mate.guard.for_today()
+
+
+async def test_luft_ud(hass, hass_ws_client, freezer) -> None:
+    hass.config.language = "da"
+    mate, _, _ = await ready(hass, hass_ws_client, [("sensor.co2", "sensor")])
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+
+    def air(value):
+        kind = {"device_class": "carbon_dioxide", "unit_of_measurement": "ppm"}
+        hass.states.async_set("sensor.co2", value, kind)
+
+    air("1500")
+    await mate.guard.change({"phones": ["mobile_app_a"], "open": False, "odd": False, "damp": 0})
+    await later(hass, freezer, 18)
+    assert not sent
+    air("1350")  # lige under grænsen er det ikke ovre
+    await later(hass, freezer, 3)
+    assert [c.data["title"] for c in sent] == ["Luft ud: Stue"]
+    assert sent[0].data["message"].startswith("Luften er tung: 1350 ppm CO₂, og over 1400 i 2")
+    assert [(r["icon"], r["level"]) for r in mate.guard.for_today()] == [("🪟", "today")]
+    air("700")
+    await later(hass, freezer, 1)
+    assert sent[1].data["message"] == "clear_notification" and not mate.guard.for_today()
+    air("3000")
+    await mate.guard.change({**mate.guard.settings, "air": 0})
+    await later(hass, freezer, 60)
+    assert len(sent) == 2
+    assert [clean({"air": a})["air"] for a in (0, 1000, 999, None, [1])] == [0, 1000] + [1400] * 3
+
+
+async def test_hvor_der_skal_lukkes(hass, hass_ws_client) -> None:
+    hass.config.language = "da"
+    mate, _, _ = await ready(hass, hass_ws_client, [("binary_sensor.vand", "sensor")])
+    sent = async_mock_service(hass, "notify", "mobile_app_a")
+    wet = {"device_class": "moisture", "friendly_name": "Vandføler"}
+    hass.states.async_set("binary_sensor.vand", "off", wet)
+    await mate.guard.change({"phones": ["mobile_app_a"]})
+    floor = next(iter(mate.house.floors()))
+    valve = {"id": "v", "kind": "watervalve", "x": 1, "y": 1, "name": "bag lågen"}
+    floor["items"] += [valve, {"id": "u", "kind": "watervalve", "x": 90, "y": 90}]
+    assert mate.house.shutoffs("smoke") == mate.house.shutoffs("gas") == []
+    hass.states.async_set("binary_sensor.vand", "on", wet)
+    await hass.async_block_till_done()
+    assert sent[0].data["message"] == "Vandføler\nLuk for vandet her: Stue (bag lågen)"
+    hass.states.async_set("binary_sensor.vand", "off", wet)
+    await hass.async_block_till_done()
+    assert sent[1].data["message"] == "Vandføler"
 
 
 async def test_foelere_i_rummets_omraade_taeller_med(hass, hass_ws_client) -> None:

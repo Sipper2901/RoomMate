@@ -30,8 +30,10 @@ SHUT = "ROOMMATE_GOOD_NIGHT"
 DEFAULTS: dict[str, Any] = {
     "phones": [], "danger": True, "open": True, "odd": True, "empty": True, "night": "",
     "damp": 70,  # procent fugt i et rum. 0 = sig ikke til
+    "air": 1400,  # CO₂ i et rum. 0 = sig ikke til
 }  # fmt: skip
 DAMP = (0, 60, 65, 70, 75, 80)  # de grænser, man kan vælge
+CO2 = (0, 800, 1000, 1200, 1400, 1700, 2000)
 GONE = 5  # minutter, huset skal være tomt, så en tur til postkassen ikke tæller
 SAY = {
     "danger": ("Advarsel: {x}", "Warning: {x}"),
@@ -47,6 +49,15 @@ SAY = {
         "{v}% humidity, and above {limit}% for {h} hours. Air the room and keep it warm, so "
         "mould doesn't form.",
     ),
+    "air": ("Luft ud: {x}", "Open a window: {x}"),
+    "air_text": (
+        "Luften er tung: {v} ppm CO₂, og over {limit} i {n} minutter. Ti minutter med åbent vindue "
+        "er nok.",
+        "The air is stale: {v} ppm CO₂, and above {limit} for {n} minutes. Ten minutes with a "
+        "window open is enough.",
+    ),
+    "cut_moisture": ("Luk for vandet her: {x}", "Shut off the water here: {x}"),
+    "cut_gas": ("Luk for gassen her: {x}", "Shut off the gas here: {x}"),
     "minutes": ("I {n} minutter", "For {n} minutes"),
     "empty": ("Alle er gået", "Everyone has left"),
     "night": ("Klar til natten?", "Ready for the night?"),
@@ -70,6 +81,7 @@ def clean(data: Any) -> dict[str, Any]:
     data = data if isinstance(data, dict) else {}
     phones = data.get("phones")
     night, damp = data.get("night"), data.get("damp", DEFAULTS["damp"])
+    air = data.get("air", DEFAULTS["air"])
     return {
         "phones": [p for p in (phones if isinstance(phones, list) else []) if PHONE.match(str(p))][
             :10
@@ -80,6 +92,7 @@ def clean(data: Any) -> dict[str, Any]:
         "empty": bool(data.get("empty", True)),
         "night": night if isinstance(night, str) and CLOCK.match(night) else "",
         "damp": int(damp) if damp in DAMP else DEFAULTS["damp"],
+        "air": int(air) if air in CO2 else DEFAULTS["air"],
     }
 
 
@@ -172,10 +185,12 @@ class Guard:
             return  # en føler, der mister forbindelsen, melder ikke, at faren er ovre
         entity_id = event.data["entity_id"]
         room = self.house.places().get(entity_id) or new.name
-        what = f"{self.say(kind)} · {room}"
+        what, lines = f"{self.say(kind)} · {room}", [new.name]
+        if now and (places := self.house.shutoffs(kind)):
+            lines.append(self.say(f"cut_{kind}", x=", ".join(places)))
         self._send(
             self.say("danger" if now else "over", x=what),
-            new.name,
+            "\n".join(lines),
             entity_id,
             {"ttl": 0, "priority": "high", "push": {"interruption-level": "time-sensitive"}}
             if now
@@ -189,7 +204,7 @@ class Guard:
         self._look(now)
         if not self.settings["phones"]:
             return
-        if self.settings["odd"] or self.settings["damp"]:
+        if self.settings["odd"] or self.settings["damp"] or self.settings["air"]:
             self._check_odd(now)
         if self.settings["empty"]:
             self._check_empty(now)
@@ -201,7 +216,7 @@ class Guard:
     @callback
     def _look(self, now: datetime) -> None:
         """Hvad er anderledes nu, og hvornår begyndte det?"""
-        self._odd = self.house.odd(self.settings["damp"], self._odd)
+        self._odd = self.house.odd(self.settings["damp"], self._odd, self.settings["air"])
         self._since = {k: self._since.get(k, now) for k in self._odd}
 
     def odd(self) -> list[str]:
@@ -216,15 +231,17 @@ class Guard:
     def _check_odd(self, now: datetime) -> None:
         late = self.odd()
         for key in late:
-            if key in self._said or (self._odd[key][0] != "damp" and not self.settings["odd"]):
+            if key in self._said or (
+                self._odd[key][0] not in ("damp", "air") and not self.settings["odd"]
+            ):
                 continue
             self._said.add(key)
             kind, name, _ = self._odd[key]
             minutes = self._minutes(key, now)
-            if kind == "damp":  # det haster ikke, så den må vente til i morgen
-                value = round(self.house.humidity(key) or 0)
-                limit, hours = self.settings["damp"], round(minutes / 60)
-                text = self.say("damp_text", v=value, limit=limit, h=hours)
+            if kind in ("damp", "air"):  # det haster ikke, så den må vente til i morgen
+                value, limit = round(self.house.reading(key, kind) or 0), self.settings[kind]
+                spent = {"h": round(minutes / 60), "n": round(minutes)}
+                text = self.say(f"{kind}_text", v=value, limit=limit, **spent)
                 self._send(self.say(kind, x=name), text, f"odd-{key}", level="normal")
                 continue
             self._send(self.say(kind, x=name), self.say("minutes", n=round(minutes)), f"odd-{key}")
@@ -292,7 +309,8 @@ class Guard:
         rows = []
         for key in self.odd():
             kind, name, _ = self._odd[key]
-            icon, level = ("💧", "today") if kind == "damp" else ("⚠️", "now")
+            icons = {"damp": ("💧", "today"), "air": ("🪟", "today")}
+            icon, level = icons.get(kind, ("⚠️", "now"))
             row = {"id": f"odd-{key}", "icon": icon, "text": self.say(kind, x=name)}
             rows.append({**row, "level": level, "url": "/roommate", "entities": [key]})
         return rows

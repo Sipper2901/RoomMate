@@ -263,16 +263,18 @@ export const SIZE = {
   washer: [0.6, 0.62], dryer: [0.6, 0.62], toilet: [0.4, 0.66], sink: [0.8, 0.46], shower: [0.9, 0.9], bathtub: [1.7, 0.75], towelradiator: [0.5, 0.1], laundry: [0.45, 0.45],
   toybox: [0.8, 0.42], tipi: [1.3, 1.3], treadmill: [0.8, 1.75], petbed: [0.7, 0.6], cattree: [0.55, 0.45], workbench: [1.5, 0.6],
   tv: [1.5, 0.4], lamp: [0.4, 0.4], pendant: [0.4, 0.4], floorlamp: [0.35, 0.35], tablelamp: [0.26, 0.26], speaker: [0.16, 0.16], towerspeaker: [0.24, 0.3], soundbar: [0.95, 0.12], console: [0.3, 0.26], projector: [0.34, 0.26], computer: [0.21, 0.45], printer: [0.45, 0.36], printer3d: [0.55, 0.55], serverrack: [0.6, 0.6], router: [0.26, 0.18], camera: [0.12, 0.12],
-  vacuum: [0.35, 0.35], airpurifier: [0.34, 0.34], fan: [0.42, 0.3], aircon: [0.85, 0.22], radiator: [1, 0.12], heatpump: [0.95, 0.36], waterheater: [0.6, 0.6], sensor: [0.12, 0.12], plug: [0.12, 0.12],
+  vacuum: [0.35, 0.35], airpurifier: [0.34, 0.34], fan: [0.42, 0.3], aircon: [0.85, 0.22], radiator: [1, 0.12], heatpump: [0.95, 0.36], waterheater: [0.6, 0.6], sensor: [0.12, 0.12], plug: [0.12, 0.12], watervalve: [0.24, 0.14], gasvalve: [0.24, 0.14], fusebox: [0.42, 0.12],
   lounger: [0.7, 1.8], gardensofa: [1.7, 0.8], gardentable: [1.6, 0.9], parasol: [2.4, 2.4], tree: [1.4, 1.4], bush: [0.8, 0.8], hedge: [2, 0.45], flowerbed: [1.6, 0.6], bbq: [0.6, 0.6], gasgrill: [1.3, 0.55], firepit: [0.75, 0.75], hottub: [2, 2], pool: [5, 3], trampoline: [3, 3], swing: [2.6, 1.6], sandbox: [1.4, 1.4],
   shed: [2.2, 1.8], greenhouse: [2, 2.4], mower: [0.45, 0.62], bin: [0.55, 0.65], mailbox: [0.36, 0.24], evcharger: [0.26, 0.2], car: [1.8, 4.2], suv: [1.92, 4.6], smallcar: [1.65, 3.6], motorbike: [0.8, 2.1], bike: [0.5, 1.7], cargobike: [0.85, 2.5],
   model: [1, 1],
 };
 export const LAMPS = ["lamp", "pendant", "floorlamp", "tablelamp"];
-export const SOFT = new Set(["rug", "roundrug", "lamp", "pendant", "tablelamp", "hood", "picture", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "vacuum", "sensor", "plug", "aircon", "parasol"]); // må stå oven på eller over andet
+export const SOFT = new Set(["rug", "roundrug", "lamp", "pendant", "tablelamp", "hood", "picture", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "vacuum", "sensor", "plug", "aircon", "parasol", "watervalve", "gasvalve", "fusebox"]); // må stå oven på eller over andet
 // Små ting stiller sig oven på det, der står under dem
 const TOP = { table: 0.745, roundtable: 0.74, coffee: 0.395, roundcoffee: 0.42, desk: 0.73, counter: 0.895, sinkunit: 0.895, island: 0.91, sideboard: 0.69, dresser: 0.84, nightstand: 0.5, tv: 0.43, cubeshelf: 0.81, washer: 0.875, dryer: 0.875, dishwasher: 0.875, sink: 0.835, workbench: 0.88, bench: 0.46, gardentable: 0.73, winerack: 1, stove: 0.885 };
-const SMALL = new Set(["tablelamp", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "cactus", "printer", "computer"]), HANG = { sensor: 1.05, plug: 0.22, camera: 1.1 };
+const SMALL = new Set(["tablelamp", "speaker", "soundbar", "console", "projector", "router", "camera", "coffeemachine", "microwave", "pizzaoven", "cactus", "printer", "computer"]), HANG = { sensor: 1.05, plug: 0.22, camera: 1.1, watervalve: 0.4, gasvalve: 0.4, fusebox: 1.3 };
+// Hvor man lukker for vand, gas og strøm, og den fare, de hører til
+export const SHUTOFFS = { watervalve: "moisture", gasvalve: "gas", fusebox: "" };
 const over = (o, it) => { const [w, d] = footprint(o); return Math.abs(o.x - it.x) <= w / 2 && Math.abs(o.y - it.y) <= d / 2; };
 export const restY = (floor, it) => it.z ?? ((HANG[it.kind] === undefined || it.kind === "camera") && SMALL.has(it.kind) ? Math.max(0, ...floor.items.filter((o) => o !== it && !o.model && TOP[o.kind] && over(o, it)).map((o) => TOP[o.kind])) || HANG[it.kind] || 0 : HANG[it.kind] || 0);
 // En ledig bordplade i rummet til en lille ting

@@ -35,6 +35,10 @@
 
 💧 **For fugtigt.** Er luften i et rum over 70 % fugtig i tre timer, får du besked, så du kan lufte ud, før der kommer skimmel. Et bad tæller ikke, for det er væk igen inden. Kræver en fugtføler i rummet. Du vælger selv grænsen.
 
+🪟 **Luft ud.** Er der for meget CO₂ i et rum i 20 minutter, får du besked. Kræver en CO₂-måler i rummet. Du vælger selv grænsen.
+
+🚰 **Luk hurtigt for vand, gas og strøm.** Sæt hovedhaner og eltavle ind på tegningen, og skriv, hvor de sidder. Så finder alle dem med ét tryk under *Find min ting*. Er der vand på gulvet eller gas i luften, står stedet også i beskeden.
+
 🚪 **Når den sidste går.** Er noget åbent, ulåst eller tændt fem minutter efter, får du besked og kan lukke ned med ét tryk.
 
 📄 **Forsikringsliste.** Alt af værdi rum for rum med pris, serienummer og billeder fra [FixMate](https://github.com/Sipper2901/FixMate). Print listen, eller hent den til et regneark.
