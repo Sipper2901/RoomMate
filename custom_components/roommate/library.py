@@ -33,7 +33,7 @@ class ModelError(ValueError):
 
 
 def _text(value: Any, length: int = 120) -> str:
-    return value.strip()[:length] if isinstance(value, str) else ""
+    return value.strip()[:length].strip() if isinstance(value, str) else ""
 
 
 def secure(value: Any) -> str:
