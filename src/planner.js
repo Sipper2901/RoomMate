@@ -18,11 +18,21 @@ export function climateAction(c,humidity,gas,open) {
   return "";
 }
 
+export function example(da) {
+  const t=(dk,en)=>da?dk:en;
+  const h={states:{},user:{id:"example"},config:{time_zone:"UTC"}};
+  const lang=da?"da":"en";
+
+  h.entities={"sensor.demo":{area_id:"demo"}};
+  h.states["sensor.demo"]={state:"73",attributes:{device_class:"humidity",unit_of_measurement:"%"}};
+  return {sample:true,_h:h,t:{lang},_plan:{floors:[{rooms:[{name:t("Stue","Living room"),area:"demo",w:4,d:3,x:0,y:0}]}]}};
+}
+
 export function openPlanner(app) {
   const h=app._h;
-  const {section,t,node,input,select,live,notes,advice}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da");
+  const {section,t,node,input,select,live,notes,advice}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da", {app:"RoomMate",sample:!!app.sample,start:["Tegn et rum og tilknyt et område med sensorer.","Draw a room and link it to an area with sensors."],help:["Prøv et møbel på 200 × 90 cm. Areal alene siger ikke, om det passer.","Try a 200 × 90 cm item. Floor area alone cannot confirm a fit."],demo:danish=>openPlanner(example(danish))});
   const rooms=app._plan.floors.flatMap(f=>f.rooms);
-  const box=section(t("Indeklima","Indoor climate"));
+  const box=section(t("Indeklima","Indoor climate"),"box");
   node(box,"p",t("Andel af tilgængelige målinger i målområdet. Ikke en sikkerhedsmåling.","Share of available readings within target. Not a safety assessment.")+" 18–24 °C · 30–60 % · CO₂ < 1000 ppm");
   const tips=[];
   const index=areaIndex(h);
@@ -50,7 +60,7 @@ export function openPlanner(app) {
   if(rooms.length) advice("room",tips.sort((a,b)=>a[3]-b[3]).map(([kind,name,values])=>[kind,name,values+" · "+actions[kind]]),
     t("Ingen afvigelser i kendte målinger.","No deviations in available readings."));
   if(!rooms.length) {node(box,"p",t("Tegn et rum først.","Draw a room first.")); return;}
-  const plan=section(t("Møbler og renovering","Furniture and renovation"));
+  const plan=section(t("Møbler og renovering","Furniture and renovation"),"plan");
   const room=select(plan,t("Rum","Room"),rooms.map(r=>r.name));
   const w=input(plan,t("Bredde i cm","Width in cm"),100,"number");
   const d=input(plan,t("Dybde i cm","Depth in cm"),60,"number");
