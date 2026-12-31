@@ -233,5 +233,6 @@ test("de andre Mate-apps sættes på den rigtige ting, og det vigtigste kommer f
     { id: "x:1", app: "x", level: "ukendt", text: "Andet" },
   ]);
   assert.deepEqual(got.map((r) => [r.text, r.item?.kind, r.room?.name]), [["Filter", undefined, "Gang"], ["Mad", undefined, undefined], ["Affald", "bin", "Gang"], ["Vask", "washer", "Bad"], ["Andet", undefined, undefined]]);
+  assert.equal(mates(hass, plan, [{ app: "fixmate", area: "bad", text: "Demo" }])[0].room.name, "Bad");
   assert.deepEqual(mates(hass, plan, undefined), []);
 });
