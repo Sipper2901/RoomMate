@@ -10,12 +10,21 @@ export function comfort(temp,humidity,co2) {
   return values.length ? Math.round(values.filter(Boolean).length*100/values.length) : null;
 }
 
+export function climateAction(c,humidity,gas,open) {
+  if(gas>=1000 || humidity>60) return open?"check":"air";
+  if(Number.isFinite(c) && c<18) return open?"window":"cold";
+  if(c>24) return "shade";
+  if(Number.isFinite(humidity) && humidity<30) return "dry";
+  return "";
+}
+
 export function openPlanner(app) {
   const h=app._h;
-  const {section,t,node,input,select,live,notes}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da");
+  const {section,t,node,input,select,live,notes,advice}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da");
   const rooms=app._plan.floors.flatMap(f=>f.rooms);
   const box=section(t("Indeklima","Indoor climate"));
   node(box,"p",t("Andel af tilgængelige målinger i målområdet. Ikke en sikkerhedsmåling.","Share of available readings within target. Not a safety assessment.")+" 18–24 °C · 30–60 % · CO₂ < 1000 ppm");
+  const tips=[];
   const index=areaIndex(h);
   for(const r of rooms) {
     const sensor=(kind,unit)=>{
@@ -26,8 +35,20 @@ export function openPlanner(app) {
     const score=comfort(c,humid,gas);
     const line=node(box,"p",[r.name,score==null?t("Ingen data","No readings"):score+"%",c!=null&&c.toFixed(1)+" °C",humid!=null&&humid+" %",gas!=null&&gas+" ppm"].filter(Boolean).join(" · "));
     if(c!=null) { line.style.borderInlineStart="8px solid "+(c<18?"#459cda":c>24?"#eb8040":"#319785"); line.style.paddingInlineStart="8px"; }
+    const action=climateAction(c,humid,gas,!!r.area && areaInfo(h,r.area).windows.some(id=>isOpen(h,id)));
+    if(action) tips.push([action,r.name,line.textContent,score]);
     if(humid>60||gas>=1000) node(box,"p",areaInfo(h,r.area).windows.some(id=>isOpen(h,id))?t("Vindue åbent · tjek igen om lidt.","Window open · check back soon."):t("Overvej kort udluftning, hvis forholdene tillader det.","Consider airing briefly if conditions allow."));
   }
+  const actions={
+    air:t("Overvej kort udluftning, hvis forholdene tillader det.","Consider airing briefly if conditions allow."),
+    check:t("Vindue åbent. Tjek igen om lidt.","Window open. Check again soon."),
+    window:t("Lav temperatur. Tjek det åbne vindue.","Low temperature. Check the open window."),
+    cold:t("Tjek varmekilde og træk.","Check heating and drafts."),
+    shade:t("Overvej solafskærmning.","Consider blocking direct sunlight."),
+    dry:t("Lav fugtighed. Kontrollér målingen igen senere.","Low humidity. Recheck the reading later."),
+  };
+  if(rooms.length) advice("room",tips.sort((a,b)=>a[3]-b[3]).map(([kind,name,values])=>[kind,name,values+" · "+actions[kind]]),
+    t("Ingen afvigelser i kendte målinger.","No deviations in available readings."));
   if(!rooms.length) {node(box,"p",t("Tegn et rum først.","Draw a room first.")); return;}
   const plan=section(t("Møbler og renovering","Furniture and renovation"));
   const room=select(plan,t("Rum","Room"),rooms.map(r=>r.name));
