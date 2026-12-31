@@ -129,7 +129,7 @@ export function mates(hass, plan, rows) {
     const E = r.entities || [], D = new Set([...(r.devices || []), ...E.map(dev)].filter(Boolean)), bin = r.app === "postmate" && r.id === "postmate:waste";
     const hit = all.find(([, i]) => i.entity && E.includes(i.entity)) || all.find(([, i]) => i.entity && D.has(dev(i.entity))) || all.find(([, i]) => bin && i.kind === "bin");
     if (hit) { const [f, i] = hit; return { ...r, f, item: i, room: f.rooms.find((q) => inRoom(q, i)), x: i.x, y: i.y }; }
-    const A = new Set([...[...D].map((d) => area(d)), ...E.map((e) => area(null, e))].filter(Boolean)), at = A.size && each(plan).find(([, q]) => A.has(q.area));
+    const A = new Set([r.area, ...[...D].map((d) => area(d)), ...E.map((e) => area(null, e))].filter(Boolean)), at = A.size && each(plan).find(([, q]) => A.has(q.area));
     return at ? { ...r, f: at[0], room: at[1], x: middle(at[1])[0], y: at[1].y + at[1].d * 0.3 } : { ...r };
   }).sort((a, b) => level(a) - level(b) || (Date.parse(a.when) || 9e15) - (Date.parse(b.when) || 9e15));
 }
