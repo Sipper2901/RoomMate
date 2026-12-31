@@ -1,6 +1,6 @@
 import { panel } from "./planner-ui.js";
 import { roomTemp, areaIndex, areaInfo, isOpen } from "./ha.js";
-import { areaOf } from "./plan.js";
+import { areaOf, roomAt, footprint } from "./plan.js";
 
 export function comfort(temp,humidity,co2) {
   const values=[];
@@ -30,7 +30,7 @@ export function example(da) {
 
 export function openPlanner(app) {
   const h=app._h;
-  const {section,t,node,input,select,live,notes,advice}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da", {app:"RoomMate",sample:!!app.sample,start:["Tegn et rum og tilknyt et område med sensorer.","Draw a room and link it to an area with sensors."],help:["Prøv et møbel på 200 × 90 cm. Areal alene siger ikke, om det passer.","Try a 200 × 90 cm item. Floor area alone cannot confirm a fit."],demo:danish=>openPlanner(example(danish))});
+  const {section,t,node,input,select,live,notes,button,advice}=panel(h,app.t.lang==="da"?"Rumplan":"Room plan",app.t.lang==="da", {app:"RoomMate",sample:!!app.sample,start:["Tegn et rum og tilknyt et område med sensorer.","Draw a room and link it to an area with sensors."],help:["Prøv et møbel på 200 × 90 cm. Areal alene siger ikke, om det passer.","Try a 200 × 90 cm item. Floor area alone cannot confirm a fit."],demo:danish=>openPlanner(example(danish))});
   const rooms=app._plan.floors.flatMap(f=>f.rooms);
   const box=section(t("Indeklima","Indoor climate"),"box");
   node(box,"p",t("Andel af tilgængelige målinger i målområdet. Ikke en sikkerhedsmåling.","Share of available readings within target. Not a safety assessment.")+" 18–24 °C · 30–60 % · CO₂ < 1000 ppm");
@@ -72,4 +72,59 @@ export function openPlanner(app) {
   });
   const task=input(plan,t("Renoveringstrin","Renovation step"));
   notes(plan,t("Føj til arbejdslisten","Add to work list"),"room.work",()=>task.value.trim() && rooms[room.selectedIndex].name+" · "+task.value.trim());
+  const compare=section(t("Sammenlign indretninger","Compare layouts"),"compare");
+  node(compare,"p",t("Gem en skitse, flyt møbler i editoren, og gem en ny skitse. Rummets omrids er forenklet.","Save a sketch, move furniture in the editor and save again. Room outline is approximate."));
+  const space=select(compare,t("Rum","Room"),rooms.map(r=>r.name));
+  const title=input(compare,t("Navn på indretning","Layout name"));
+  const sketches=node(compare,"article");
+  sketches.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px";
+  const key=h.user?.id && "roommate.sketches."+h.user.id;
+  let saved=[];
+  function render(){
+    sketches.replaceChildren();
+    for(const [index,s] of saved.entries()){
+      const card=node(sketches,"article");
+      node(card,"strong",s.title);
+      const canvas=node(card,"canvas");
+      canvas.width=400;canvas.height=300;
+      canvas.style.width="100%";
+      canvas.setAttribute("aria-label",s.name);
+      const ctx=canvas.getContext("2d");
+      const factor=Math.min(390/s.w,290/s.d);
+      ctx.translate((400-s.w*factor)/2,(300-s.d*factor)/2);
+      ctx.scale(factor,factor);
+      ctx.fillStyle="#ede6db";ctx.fillRect(0,0,s.w,s.d);
+      ctx.lineWidth=2/factor;
+      for(const [x,y,w,d] of s.items){
+        ctx.fillStyle="#367d7499";ctx.strokeStyle="#164e46";
+        ctx.fillRect(x-w/2,y-d/2,w,d);ctx.strokeRect(x-w/2,y-d/2,w,d);
+      }
+      node(card,"p",s.name+" · "+s.items.length+t(" møbler"," items")+" · "+s.area+" m²");
+      button(card,t("Fjern skitse","Remove sketch"),()=>save(saved.filter((_,i)=>i!==index)));
+    }
+  }
+  const msg=node(compare,"p");
+  msg.setAttribute("role","status");
+  function save(list){
+    try{
+      if(!app.sample){
+        if(!key)throw Error();
+        localStorage.setItem(key,JSON.stringify(list));
+      }
+      saved=list;
+      render();
+      msg.textContent=app.sample?t("Kun demo","Demo only"):t("Gemt i denne browser","Saved in this browser");
+    }catch{msg.textContent=t("Kunne ikke gemme. Tjek lagerplads.","Could not save. Check storage.");}
+  }
+  button(compare,t("Gem skitse","Save sketch"),()=>{
+    if(saved.length>=6){msg.textContent=t("Slet en skitse først (maks. 6).","Remove a sketch first (max 6).");return;}
+    const r=rooms[space.selectedIndex],floor=app._plan.floors.find(f=>f.rooms.includes(r));
+    const items=(floor.items||[]).filter(i=>roomAt(floor,i.x,i.y)===r).map(i=>[i.x-r.x,i.y-r.y,...footprint(i)]);
+    save([...saved,{items,name:r.name,title:title.value.trim()||r.name,w:r.w,d:r.d,area:areaOf(r).toFixed(1)}]);
+  });
+  if(!app.sample && key)try{
+    const rows=JSON.parse(localStorage.getItem(key)||"[]");
+    if(Array.isArray(rows)&&rows.length<=6 && rows.every(s=>s.w>0 && s.d>0 && Array.isArray(s.items)))saved=rows;
+    render();
+  }catch{msg.textContent=t("Skitser kan ikke læses.","Cannot read sketches.");}
 }
